@@ -4,7 +4,7 @@
 #import <math.h>
 
 static NSString * const kSSPreferencePath =
-    @"/var/jb/var/mobile/Library/Preferences/com.kantouni1.speedscale.plist";
+    @"/var/mobile/Library/Preferences/com.kantouni1.speedscale.plist";
 
 static os_unfair_lock gSSLock = OS_UNFAIR_LOCK_INIT;
 static CFTimeInterval gSSLastRefresh = 0;
@@ -38,7 +38,6 @@ static void SSRefreshPreferences(void) {
 }
 
 static CLLocationSpeed SSScaleSpeed(CLLocationSpeed original) {
-    // Core Location uses a negative speed (normally -1) when speed is invalid.
     if (original < 0 || !isfinite(original)) return original;
 
     SSRefreshPreferences();
