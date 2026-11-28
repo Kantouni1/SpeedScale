@@ -21,9 +21,12 @@ jobs:
       - name: Install Theos and iOS SDKs
         env:
           THEOS: ${{ runner.temp }}/theos
+          SDK_CLONE: ${{ runner.temp }}/theos-sdks
         run: |
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          git clone https://github.com/theos/sdks.git "$THEOS/sdks"
+          git clone https://github.com/theos/sdks.git "$SDK_CLONE"
+          rm -rf "$THEOS/sdks"
+          mv "$SDK_CLONE" "$THEOS/sdks"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           echo "$THEOS/bin" >> "$GITHUB_PATH"
 
@@ -37,7 +40,7 @@ jobs:
           test -n "$PACKAGE"
           dpkg-deb --info "$PACKAGE"
           dpkg-deb --contents "$PACKAGE"
-          dpkg-deb --field "$PACKAGE" Package Version Architecture
+          test "$(dpkg-deb --field "$PACKAGE" Architecture)" = "iphoneos-arm64"
 
       - name: Upload installable DEB
         uses: actions/upload-artifact@v4
