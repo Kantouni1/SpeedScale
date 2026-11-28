@@ -1,0 +1,84 @@
+#!/bin/sh
+set -eu
+
+PREF="/var/jb/var/mobile/Library/Preferences/com.kantouni1.speedscale.plist"
+PREFDIR="$(dirname "$PREF")"
+FILTER="/var/jb/Library/MobileSubstrate/DynamicLibraries/SpeedScale.plist"
+FILTERDIR="$(dirname "$FILTER")"
+APP_ROOTS="/Applications:/System/Applications:/var/containers/Bundle/Application"
+
+mkdir -p "$PREFDIR" "$FILTERDIR"
+
+if [ ! -f "$PREF" ]; then
+    cat > "$PREF" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Enabled</key>
+    <true/>
+    <key>Ratio</key>
+    <real>0.25</real>
+</dict>
+</plist>
+PLIST
+fi
+
+# Build an app/extension bundle allow-list. This is broad app injection,
+# not injection into every daemon or launchd process.
+IDS_FILE="$(mktemp)"
+FILTER_TMP="$(mktemp)"
+trap 'rm -f "$IDS_FILE" "$FILTER_TMP"' EXIT HUP INT TERM
+: > "$IDS_FILE"
+
+OLD_IFS="$IFS"
+IFS=:
+for APP_ROOT in $APP_ROOTS; do
+    [ -d "$APP_ROOT" ] || continue
+    find "$APP_ROOT" -type d \( -name '*.app' -o -name '*.appex' \) -print 2>/dev/null |
+    while IFS= read -r APP_DIR; do
+        INFO="$APP_DIR/Info.plist"
+        [ -f "$INFO" ] || continue
+        BUNDLE_ID="$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$INFO" 2>/dev/null || true)"
+        case "$BUNDLE_ID" in
+            ''|*[!A-Za-z0-9._-]*) continue ;;
+        esac
+        printf '%s\n' "$BUNDLE_ID"
+    done >> "$IDS_FILE"
+done
+IFS="$OLD_IFS"
+
+sort -u "$IDS_FILE" -o "$IDS_FILE"
+if [ ! -s "$IDS_FILE" ]; then
+    printf '%s\n' 'com.apple.Maps' > "$IDS_FILE"
+fi
+
+{
+    cat <<'PLIST_HEAD'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Filter</key>
+    <dict>
+        <key>Bundles</key>
+        <array>
+PLIST_HEAD
+    while IFS= read -r BUNDLE_ID; do
+        printf '            <string>%s</string>\n' "$BUNDLE_ID"
+    done < "$IDS_FILE"
+    cat <<'PLIST_TAIL'
+        </array>
+    </dict>
+</dict>
+</plist>
+PLIST_TAIL
+} > "$FILTER_TMP"
+
+/usr/bin/plutil -lint "$FILTER_TMP" >/dev/null
+mv -f "$FILTER_TMP" "$FILTER"
+chmod 644 "$FILTER" 2>/dev/null || true
+chown mobile:mobile "$PREFDIR" "$PREF" 2>/dev/null || true
+chmod 755 "$PREFDIR" 2>/dev/null || true
+chmod 644 "$PREF" 2>/dev/null || true
+exit 0
