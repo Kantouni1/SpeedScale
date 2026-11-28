@@ -1,0 +1,5 @@
+{
+    entry = RootListController;
+    bundle = SpeedScalePrefs;
+    label = "速度缩放";
+}
