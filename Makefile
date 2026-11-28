@@ -12,9 +12,9 @@ BUNDLE_NAME = SpeedScalePrefs
 SpeedScalePrefs_FILES = Preferences/RootListController.m
 SpeedScalePrefs_INSTALL_PATH = /Library/PreferenceBundles
 SpeedScalePrefs_FRAMEWORKS = UIKit
-SpeedScalePrefs_PRIVATE_FRAMEWORKS = Preferences
 SpeedScalePrefs_CFLAGS = -fobjc-arc -Wall
 SpeedScalePrefs_RESOURCE_FILES = Preferences/Info.plist
+SpeedScalePrefs_LDFLAGS = -undefined dynamic_lookup
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 include $(THEOS_MAKE_PATH)/bundle.mk
