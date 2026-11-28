@@ -1,0 +1,9 @@
+Package: com.kantouni1.speedscale
+Name: SpeedScale
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Experimental CLLocation speed scaling for iOS 15 rootless.
+Maintainer: Kantouni1
+Author: Kantouni1
+Section: Tweaks
+Depends: firmware (>= 15.0), mobilesubstrate
