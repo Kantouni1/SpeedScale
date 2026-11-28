@@ -1,8 +1,8 @@
 Package: com.kantouni1.speedscale
-Name: SpeedScale
-Version: 0.1.0
+Name: SpeedScale Global
+Version: 0.2.1
 Architecture: iphoneos-arm64
-Description: Experimental CLLocation speed scaling for iOS 15 rootless.
+Description: App-wide CLLocation speed scaling tweak for Dopamine Rootless / ElleKit.
 Maintainer: Kantouni1
 Author: Kantouni1
 Section: Tweaks
