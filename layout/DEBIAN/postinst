@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-PREF="/var/jb/var/mobile/Library/Preferences/com.kantouni1.speedscale.plist"
+PREF="/var/mobile/Library/Preferences/com.kantouni1.speedscale.plist"
 PREFDIR="$(dirname "$PREF")"
 FILTER="/var/jb/Library/MobileSubstrate/DynamicLibraries/SpeedScale.plist"
 FILTERDIR="$(dirname "$FILTER")"
@@ -50,7 +50,7 @@ IFS="$OLD_IFS"
 
 sort -u "$IDS_FILE" -o "$IDS_FILE"
 if [ ! -s "$IDS_FILE" ]; then
-    printf '%s\n' 'com.apple.Maps' > "$IDS_FILE"
+    printf '%s\n' 'com.apple.UIKit' > "$IDS_FILE"
 fi
 
 {
