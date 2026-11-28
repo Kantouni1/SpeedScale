@@ -24,7 +24,7 @@ jobs:
           SDK_CLONE: ${{ runner.temp }}/theos-sdks
         run: |
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          git clone https://github.com/theos/sdks.git "$SDK_CLONE"
+          git clone --depth 1 https://github.com/theos/sdks.git "$SDK_CLONE"
           rm -rf "$THEOS/sdks"
           mv "$SDK_CLONE" "$THEOS/sdks"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
