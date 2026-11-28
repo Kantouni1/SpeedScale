@@ -1,5 +1,9 @@
 {
-    entry = RootListController;
-    bundle = SpeedScalePrefs;
-    label = "速度缩放";
+    entry = {
+        bundle = SpeedScalePrefs;
+        cell = PSLinkCell;
+        detail = RootListController;
+        isController = 1;
+        label = "速度缩放";
+    };
 }
