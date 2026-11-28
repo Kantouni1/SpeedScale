@@ -62,7 +62,10 @@ static CFStringRef const kSSDomain = CFSTR("com.kantouni1.speedscale");
     NSString *key = [specifier propertyForKey:@"key"];
     if (!key) return nil;
 
-    CFPropertyListRef value = CFPreferencesCopyAppValue((__bridge CFStringRef)key, kSSDomain);
+    // The UI displays Ratio as a percentage, while the tweak stores 0.01–1.0.
+    NSString *storageKey = [key isEqualToString:@"RatioPercent"] ? @"Ratio" : key;
+    CFPropertyListRef value = CFPreferencesCopyAppValue(
+        (__bridge CFStringRef)storageKey, kSSDomain);
     if (!value) return [specifier propertyForKey:@"default"];
 
     id result = CFBridgingRelease(value);
