@@ -14,8 +14,7 @@ SpeedScalePrefs_INSTALL_PATH = /Library/PreferenceBundles
 SpeedScalePrefs_FRAMEWORKS = UIKit
 SpeedScalePrefs_PRIVATE_FRAMEWORKS = Preferences
 SpeedScalePrefs_CFLAGS = -fobjc-arc -Wall
-SpeedScalePrefs_INSTALL_PATH = /Library/PreferenceBundles
-SpeedScalePrefs_INFOPLIST = Preferences/Info.plist
+SpeedScalePrefs_RESOURCE_FILES = Preferences/Info.plist
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 include $(THEOS_MAKE_PATH)/bundle.mk
