@@ -1,0 +1,93 @@
+#!/bin/sh
+set -eu
+
+PREF="/var/mobile/Library/Preferences/com.kantouni1.locamaster.plist"
+PREFDIR="$(dirname "$PREF")"
+FILTER="/var/jb/Library/MobileSubstrate/DynamicLibraries/LocaMaster.plist"
+FILTERDIR="$(dirname "$FILTER")"
+APP_ROOTS="/Applications:/System/Applications:/var/containers/Bundle/Application"
+
+mkdir -p "$PREFDIR" "$FILTERDIR"
+
+if [ ! -f "$PREF" ]; then
+    cat > "$PREF" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Enabled</key>
+    <false/>
+    <key>Latitude</key>
+    <real>35.681236</real>
+    <key>Longitude</key>
+    <real>139.767125</real>
+    <key>Altitude</key>
+    <real>0.0</real>
+    <key>Accuracy</key>
+    <real>5.0</real>
+</dict>
+</plist>
+PLIST
+fi
+
+IDS_FILE="$(mktemp)"
+APP_LIST="$(mktemp)"
+FILTER_TMP="$(mktemp "$FILTERDIR/.LocaMaster.XXXXXX")"
+trap 'rm -f "$IDS_FILE" "$APP_LIST" "$FILTER_TMP"' EXIT HUP INT TERM
+: > "$IDS_FILE"
+: > "$APP_LIST"
+
+OLD_IFS="$IFS"
+IFS=:
+for APP_ROOT in $APP_ROOTS; do
+    [ -d "$APP_ROOT" ] || continue
+    find "$APP_ROOT" -type d \( -name '*.app' -o -name '*.appex' \) -prune -print 2>/dev/null >> "$APP_LIST" || true
+done
+IFS="$OLD_IFS"
+
+while IFS= read -r APP_DIR; do
+    INFO="$APP_DIR/Info.plist"
+    [ -f "$INFO" ] || continue
+    BUNDLE_ID="$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$INFO" 2>/dev/null || true)"
+    case "$BUNDLE_ID" in
+        ''|*[!A-Za-z0-9._-]*) continue ;;
+        com.apple.springboard|com.apple.Preferences) continue ;;
+    esac
+    printf '%s\n' "$BUNDLE_ID" >> "$IDS_FILE"
+done < "$APP_LIST"
+
+sort -u "$IDS_FILE" -o "$IDS_FILE"
+if [ ! -s "$IDS_FILE" ]; then
+    printf '%s\n' 'com.apple.Maps' > "$IDS_FILE"
+fi
+
+{
+    cat <<'PLIST_HEAD'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Filter</key>
+    <dict>
+        <key>Bundles</key>
+        <array>
+PLIST_HEAD
+    while IFS= read -r BUNDLE_ID; do
+        printf '            <string>%s</string>\n' "$BUNDLE_ID"
+    done < "$IDS_FILE"
+    cat <<'PLIST_TAIL'
+        </array>
+    </dict>
+</dict>
+</plist>
+PLIST_TAIL
+} > "$FILTER_TMP"
+
+/usr/bin/plutil -lint "$FILTER_TMP" >/dev/null
+mv -f "$FILTER_TMP" "$FILTER"
+chmod 644 "$FILTER" 2>/dev/null || true
+chown mobile:mobile "$PREFDIR" "$PREF" 2>/dev/null || true
+chmod 755 "$PREFDIR" 2>/dev/null || true
+chmod 644 "$PREF" 2>/dev/null || true
+
+exit 0

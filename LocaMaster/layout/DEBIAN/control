@@ -1,0 +1,9 @@
+Package: com.kantouni1.locamaster
+Name: LocaMaster 虚拟定位
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Cross-app CoreLocation coordinate override for Dopamine Rootless.
+Maintainer: Kantouni1
+Author: Kantouni1
+Section: Tweaks
+Depends: firmware (>= 15.0), mobilesubstrate, preferenceloader

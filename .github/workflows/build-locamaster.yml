@@ -1,0 +1,63 @@
+name: Build LocaMaster Rootless
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [locamaster-build]
+    paths:
+      - "LocaMaster/**"
+      - ".github/workflows/build-locamaster.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: brew install ldid dpkg
+
+      - name: Install Theos and iOS SDKs
+        env:
+          THEOS: ${{ runner.temp }}/theos
+          SDK_CLONE: ${{ runner.temp }}/theos-sdks
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          git clone --depth 1 https://github.com/theos/sdks.git "$SDK_CLONE"
+          rm -rf "$THEOS/sdks"
+          mv "$SDK_CLONE" "$THEOS/sdks"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "$THEOS/bin" >> "$GITHUB_PATH"
+
+      - name: Build rootless package
+        working-directory: LocaMaster
+        run: make clean package THEOS_PACKAGE_SCHEME=rootless FINALPACKAGE=1
+
+      - name: Verify Debian package and payload
+        working-directory: LocaMaster
+        run: |
+          set -euo pipefail
+          PACKAGE="$(find packages -maxdepth 1 -name '*.deb' -print -quit)"
+          test -n "$PACKAGE"
+          dpkg-deb --info "$PACKAGE"
+          test "$(dpkg-deb --field "$PACKAGE" Architecture)" = "iphoneos-arm64"
+          WORK="$(mktemp -d)"
+          dpkg-deb -x "$PACKAGE" "$WORK"
+          test -s "$WORK/var/jb/Library/MobileSubstrate/DynamicLibraries/LocaMaster.dylib"
+          test -s "$WORK/var/jb/Library/PreferenceBundles/LocaMasterPrefs.bundle/LocaMasterPrefs"
+          test -s "$WORK/var/jb/Library/PreferenceLoader/Preferences/LocaMasterPrefs.plist"
+          plutil -lint "$WORK/var/jb/Library/MobileSubstrate/DynamicLibraries/LocaMaster.plist"
+          sh -n layout/DEBIAN/postinst
+          lipo -info "$WORK/var/jb/Library/MobileSubstrate/DynamicLibraries/LocaMaster.dylib"
+
+      - name: Upload installable DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocaMaster-rootless-deb
+          path: LocaMaster/packages/*.deb
+          if-no-files-found: error
+          retention-days: 14
