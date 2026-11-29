@@ -38,7 +38,7 @@ static void LocaPostTimezoneUpdate(void) {
 }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return self.items.count; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"Saved" forIndexPath:indexPath];
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"Saved"];
     NSDictionary *item = self.items[indexPath.row];
     cell.textLabel.text = item[@"name"] ?: @"未命名地点";
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%.6f, %.6f",
