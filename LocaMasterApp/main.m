@@ -893,6 +893,38 @@ static void LocaPostTimezoneUpdate(void) {
 }
 @end
 
+// Work around a documented Google Maps iOS SDK startup crash caused by stale
+// ServerControlledParams in Application Support. Remove it before SDK initialization.
+static void LocaClearGoogleMapsServerControlledParams(void) {
+    static NSString * const cleanupKey = @"NiuZhaleGoogleMapsServerParamsCleaned";
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults boolForKey:cleanupKey]) return;
+
+    NSArray<NSURL *> *directories = [[NSFileManager defaultManager]
+        URLsForDirectory:NSApplicationSupportDirectory
+        inDomains:NSUserDomainMask];
+    if (directories.count == 0) return;
+
+    NSURL *sdkDirectory = [directories.firstObject
+        URLByAppendingPathComponent:@"com.google.GoogleMaps"
+        isDirectory:YES];
+    NSURL *paramsFile = [sdkDirectory
+        URLByAppendingPathComponent:@"ServerControlledParams"
+        isDirectory:NO];
+
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSError *error = nil;
+    if ([fileManager fileExistsAtPath:paramsFile.path] &&
+        ![fileManager removeItemAtURL:paramsFile error:&error]) {
+        NSLog(@"[NiuZhale] Could not clear Google Maps server params: %@", error);
+        return;
+    }
+
+    [defaults setBool:YES forKey:cleanupKey];
+    [defaults synchronize];
+    NSLog(@"[NiuZhale] Google Maps server params cleanup completed.");
+}
+
 static NSString * const LocaGoogleMapsKeychainService = @"com.kantouni1.locamaster.googlemaps";
 static NSString * const LocaGoogleMapsKeychainAccount = @"MapsSDK-iOS-API-Key";
 
@@ -1073,6 +1105,10 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
         [self showGoogleMapsKeySetup];
         return YES;
     }
+
+    // Clear a potentially stale Google Maps SDK server-parameter cache before
+    // provideAPIKey or any GMS object is initialized.
+    LocaClearGoogleMapsServerControlledParams();
 
     // Google requires the key exactly once, before the first Maps SDK object
     // is created. Provision it during application launch, not from the form.
