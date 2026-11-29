@@ -893,6 +893,7 @@ static void LocaPostTimezoneUpdate(void) {
 }
 @end
 
+// Startup safeguard for devices upgrading from earlier Google Maps SDK builds.
 // Work around a documented Google Maps iOS SDK startup crash caused by stale
 // ServerControlledParams in Application Support. Remove it before SDK initialization.
 static void LocaClearGoogleMapsServerControlledParams(void) {
