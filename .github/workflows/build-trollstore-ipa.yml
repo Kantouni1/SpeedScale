@@ -55,7 +55,14 @@ jobs:
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload NiuZhale-0.8.0.tipa
           unzip -t NiuZhale-0.8.0.tipa
           unzip -l NiuZhale-0.8.0.tipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NiuZhale-0.8.0-TIPA
+          path: NiuZhale-0.8.0.tipa
+          if-no-files-found: error
+          retention-days: 14
       - name: Build and launch app in iOS Simulator
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           xcodebuild -project LocaMaster.xcodeproj -scheme LocaMaster -configuration Debug -sdk iphonesimulator -derivedDataPath build-simulator CODE_SIGNING_ALLOWED=NO
@@ -85,9 +92,3 @@ jobs:
           path: /tmp/NiuZhale-0.8.0-simulator.png
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NiuZhale-0.8.0-TIPA
-          path: NiuZhale-0.8.0.tipa
-          if-no-files-found: error
-          retention-days: 14
