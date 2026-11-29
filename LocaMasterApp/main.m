@@ -69,12 +69,18 @@ static void LocaPostTimezoneUpdate(void) {
 @property(nonatomic) CLLocationCoordinate2D coordinate;
 @property(nonatomic) BOOL manualAltitude;
 @property(nonatomic) double altitude;
-@property(nonatomic,copy) void (^applyHandler)(CLLocationCoordinate2D coordinate, BOOL manualAltitude, double altitude, NSInteger theme);
+@property(nonatomic,copy) void (^applyHandler)(CLLocationCoordinate2D coordinate, BOOL manualAltitude, double altitude, NSInteger theme, BOOL randomDrift, double driftRadius, BOOL timedRefresh, double refreshInterval);
 @property(nonatomic) NSInteger theme;
 @property(nonatomic,strong) UILabel *coordinateValue;
 @property(nonatomic,strong) UILabel *altitudeValue;
 @property(nonatomic,strong) UILabel *coordinateValueLabel;
 @property(nonatomic,strong) UILabel *altitudeValueLabel;
+@property(nonatomic) BOOL randomDrift;
+@property(nonatomic) double driftRadius;
+@property(nonatomic) BOOL timedRefresh;
+@property(nonatomic) double refreshInterval;
+@property(nonatomic,strong) UILabel *driftRadiusLabel;
+@property(nonatomic,strong) UILabel *refreshIntervalLabel;
 @end
 
 @implementation LocaSettingsViewController
@@ -82,7 +88,12 @@ static void LocaPostTimezoneUpdate(void) {
     [super viewDidLoad];
     self.title = @"定位模拟设置";
     self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
-    self.theme = [[NSUserDefaults standardUserDefaults] integerForKey:LocaThemeKey];
+    NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
+    self.theme = [prefs integerForKey:LocaThemeKey];
+    self.randomDrift = [prefs objectForKey:@"LocaRandomDrift"] ? [prefs boolForKey:@"LocaRandomDrift"] : YES;
+    self.driftRadius = [prefs objectForKey:@"LocaDriftRadius"] ? [prefs doubleForKey:@"LocaDriftRadius"] : 3.0;
+    self.timedRefresh = [prefs objectForKey:@"LocaTimedRefresh"] ? [prefs boolForKey:@"LocaTimedRefresh"] : YES;
+    self.refreshInterval = [prefs objectForKey:@"LocaRefreshInterval"] ? [prefs doubleForKey:@"LocaRefreshInterval"] : 1.0;
 
     UIScrollView *scroll = [[UIScrollView alloc] init];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
@@ -99,6 +110,10 @@ static void LocaPostTimezoneUpdate(void) {
     [stack addArrangedSubview:[self row:@"通用经纬度自定义" value:@"选择已保存地点" action:@selector(openSaved)]];
     [stack addArrangedSubview:[self altitudeRow]];
     [stack addArrangedSubview:[self row:@"海拔" value:[self altitudeText] action:@selector(editAltitude)]];
+    [stack addArrangedSubview:[self switchRow:@"随机波动" value:self.randomDrift action:@selector(randomDriftChanged:)]];
+    [stack addArrangedSubview:[self row:@"波动半径" value:[self driftRadiusText] action:@selector(editDriftRadius)]];
+    [stack addArrangedSubview:[self switchRow:@"定时刷新" value:self.timedRefresh action:@selector(timedRefreshChanged:)]];
+    [stack addArrangedSubview:[self row:@"刷新间隔（秒）" value:[self refreshIntervalText] action:@selector(editRefreshInterval)]];
 
     UILabel *themeHeader = [self header:@"主题"];
     [stack addArrangedSubview:themeHeader];
@@ -111,7 +126,7 @@ static void LocaPostTimezoneUpdate(void) {
     note.numberOfLines = 0;
     note.font = [UIFont systemFontOfSize:13];
     note.textColor = UIColor.secondaryLabelColor;
-    note.text = @"定位模拟采用固定坐标，便于复现实验结果。当前版本不提供随机漂移或伪装性刷新；系统或第三方应用仍可能识别模拟定位。";
+    note.text = @"随机波动用于模拟 GPS 测量误差；半径表示目标点周围的最大偏移范围。定时刷新控制位置样本更新频率。上述参数用于定位测试，不代表可以隐藏模拟来源或绕过第三方检测。";
     [stack addArrangedSubview:note];
 
     UIButton *save = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -162,6 +177,8 @@ static void LocaPostTimezoneUpdate(void) {
     right.textAlignment = NSTextAlignmentRight;
     if ([title isEqualToString:@"经纬度自定义"]) self.coordinateValueLabel = right;
     if ([title isEqualToString:@"海拔"]) self.altitudeValueLabel = right;
+    if ([title isEqualToString:@"波动半径"]) self.driftRadiusLabel = right;
+    if ([title isEqualToString:@"刷新间隔（秒）"]) self.refreshIntervalLabel = right;
     UIStackView *horizontal = [[UIStackView alloc] initWithArrangedSubviews:@[left,right]];
     horizontal.axis = UILayoutConstraintAxisHorizontal;
     horizontal.spacing = 10;
@@ -199,6 +216,55 @@ static void LocaPostTimezoneUpdate(void) {
         [container.heightAnchor constraintEqualToConstant:58]
     ]];
     return container;
+}
+- (UIView *)switchRow:(NSString *)title value:(BOOL)value action:(SEL)action {
+    UIView *container = [[UIView alloc] init];
+    container.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    container.layer.cornerRadius = 13;
+    UILabel *label = [[UILabel alloc] init];
+    label.text = title;
+    label.font = [UIFont systemFontOfSize:16];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    UISwitch *toggle = [[UISwitch alloc] init];
+    toggle.on = value;
+    toggle.translatesAutoresizingMaskIntoConstraints = NO;
+    [toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    [container addSubview:label];
+    [container addSubview:toggle];
+    [NSLayoutConstraint activateConstraints:@[
+        [label.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:16],
+        [label.centerYAnchor constraintEqualToAnchor:container.centerYAnchor],
+        [toggle.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-16],
+        [toggle.centerYAnchor constraintEqualToAnchor:container.centerYAnchor],
+        [container.heightAnchor constraintEqualToConstant:58]
+    ]];
+    return container;
+}
+- (NSString *)driftRadiusText { return [NSString stringWithFormat:@"%.1f m", self.driftRadius]; }
+- (NSString *)refreshIntervalText { return [NSString stringWithFormat:@"%.1f 秒", self.refreshInterval]; }
+- (void)randomDriftChanged:(UISwitch *)sender { self.randomDrift = sender.on; }
+- (void)timedRefreshChanged:(UISwitch *)sender { self.timedRefresh = sender.on; }
+- (void)editDriftRadius {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"波动半径" message:@"输入 0–50 米范围内的测试误差半径" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *f){ f.keyboardType=UIKeyboardTypeDecimalPad; f.text=[NSString stringWithFormat:@"%.1f",self.driftRadius]; }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
+        double value=alert.textFields.firstObject.text.doubleValue;
+        if (isfinite(value) && value>=0 && value<=50) { self.driftRadius=value; [self refreshRows]; }
+        else [self showError:@"波动半径必须在 0 到 50 米之间"];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)editRefreshInterval {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"刷新间隔" message:@"输入 0.1–10 秒之间的刷新间隔" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *f){ f.keyboardType=UIKeyboardTypeDecimalPad; f.text=[NSString stringWithFormat:@"%.1f",self.refreshInterval]; }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
+        double value=alert.textFields.firstObject.text.doubleValue;
+        if (isfinite(value) && value>=0.1 && value<=10) { self.refreshInterval=value; [self refreshRows]; }
+        else [self showError:@"刷新间隔必须在 0.1 到 10 秒之间"];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 - (NSString *)coordinateText {
     return [NSString stringWithFormat:@"%.6f, %.6f",self.coordinate.latitude,self.coordinate.longitude];
@@ -240,11 +306,18 @@ static void LocaPostTimezoneUpdate(void) {
 - (void)refreshRows {
     self.coordinateValueLabel.text = [self coordinateText];
     self.altitudeValueLabel.text = [self altitudeText];
+    self.driftRadiusLabel.text = [self driftRadiusText];
+    self.refreshIntervalLabel.text = [self refreshIntervalText];
     [self.view setNeedsLayout];
 }
 - (void)saveSettings {
-    if (self.applyHandler) self.applyHandler(self.coordinate,self.manualAltitude,self.altitude,self.theme);
-    [[NSUserDefaults standardUserDefaults] setInteger:self.theme forKey:LocaThemeKey];
+    if (self.applyHandler) self.applyHandler(self.coordinate,self.manualAltitude,self.altitude,self.theme,self.randomDrift,self.driftRadius,self.timedRefresh,self.refreshInterval);
+    NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
+    [prefs setInteger:self.theme forKey:LocaThemeKey];
+    [prefs setBool:self.randomDrift forKey:@"LocaRandomDrift"];
+    [prefs setDouble:self.driftRadius forKey:@"LocaDriftRadius"];
+    [prefs setBool:self.timedRefresh forKey:@"LocaTimedRefresh"];
+    [prefs setDouble:self.refreshInterval forKey:@"LocaRefreshInterval"];
     [self.navigationController dismissViewControllerAnimated:YES completion:nil];
 }
 - (void)showError:(NSString *)message {
@@ -268,6 +341,11 @@ static void LocaPostTimezoneUpdate(void) {
 @property(nonatomic) BOOL isSimulating;
 @property(nonatomic) BOOL manualAltitude;
 @property(nonatomic) double selectedAltitude;
+@property(nonatomic) BOOL randomDrift;
+@property(nonatomic) double driftRadius;
+@property(nonatomic) BOOL timedRefresh;
+@property(nonatomic) double refreshInterval;
+@property(nonatomic,strong) NSTimer *refreshTimer;
 @end
 
 @implementation LocaMasterViewController
@@ -278,6 +356,11 @@ static void LocaPostTimezoneUpdate(void) {
     self.selectedCoordinate = CLLocationCoordinate2DMake(31.169563,121.798309);
     self.hasSelectedCoordinate = YES;
     self.selectedAltitude = 10;
+    NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
+    self.randomDrift = [prefs objectForKey:@"LocaRandomDrift"] ? [prefs boolForKey:@"LocaRandomDrift"] : YES;
+    self.driftRadius = [prefs objectForKey:@"LocaDriftRadius"] ? [prefs doubleForKey:@"LocaDriftRadius"] : 3.0;
+    self.timedRefresh = [prefs objectForKey:@"LocaTimedRefresh"] ? [prefs boolForKey:@"LocaTimedRefresh"] : YES;
+    self.refreshInterval = [prefs objectForKey:@"LocaRefreshInterval"] ? [prefs doubleForKey:@"LocaRefreshInterval"] : 1.0;
     self.locationManager = [CLLocationManager new];
     self.locationManager.delegate = self;
     [self buildMapUI];
@@ -456,6 +539,37 @@ static void LocaPostTimezoneUpdate(void) {
     }];
 }
 
+- (CLLocation *)nextSimulationSample {
+    CLLocationCoordinate2D coordinate = self.selectedCoordinate;
+    if (self.randomDrift && self.driftRadius > 0) {
+        double unit = (double)arc4random_uniform(1000000) / 1000000.0;
+        double angle = unit * (2.0 * M_PI);
+        double radiusUnit = (double)arc4random_uniform(1000000) / 1000000.0;
+        double distance = sqrt(radiusUnit) * self.driftRadius;
+        double latitudeMeters = 111132.0;
+        double longitudeMeters = 111320.0 * MAX(0.01, fabs(cos(coordinate.latitude * M_PI / 180.0)));
+        coordinate.latitude += (distance * cos(angle)) / latitudeMeters;
+        coordinate.longitude += (distance * sin(angle)) / longitudeMeters;
+        coordinate.latitude = MIN(90.0, MAX(-90.0, coordinate.latitude));
+        coordinate.longitude = MIN(180.0, MAX(-180.0, coordinate.longitude));
+    }
+    CLLocationDistance altitude = self.manualAltitude ? self.selectedAltitude : 0.0;
+    CLLocationAccuracy verticalAccuracy = self.manualAltitude ? 8.0 : -1.0;
+    CLLocationAccuracy horizontalAccuracy = self.randomDrift ? MAX(1.0, self.driftRadius) : 5.0;
+    return [[CLLocation alloc] initWithCoordinate:coordinate
+                                         altitude:altitude
+                               horizontalAccuracy:horizontalAccuracy
+                                 verticalAccuracy:verticalAccuracy
+                                        timestamp:[NSDate date]];
+}
+
+- (void)pushSimulationSample {
+    if (!self.isSimulating || !self.simulationManager) return;
+    CLLocation *location = [self nextSimulationSample];
+    [self.simulationManager appendSimulatedLocation:location];
+    [self.simulationManager flush];
+}
+
 - (void)toggleSimulation {
     if (self.isSimulating) { [self stopSimulation]; return; }
     Class managerClass = NSClassFromString(@"CLSimulationManager");
@@ -464,25 +578,39 @@ static void LocaPostTimezoneUpdate(void) {
         return;
     }
     if (!self.simulationManager) self.simulationManager = [[managerClass alloc] init];
-    CLLocation *location;
-    if (self.manualAltitude) {
-        location = [[CLLocation alloc] initWithCoordinate:self.selectedCoordinate altitude:self.selectedAltitude horizontalAccuracy:5 verticalAccuracy:8 timestamp:[NSDate date]];
-    } else {
-        location = [[CLLocation alloc] initWithCoordinate:self.selectedCoordinate altitude:0 horizontalAccuracy:5 verticalAccuracy:-1 timestamp:[NSDate date]];
-    }
+
+    [self.refreshTimer invalidate];
+    self.refreshTimer = nil;
     [self.simulationManager stopLocationSimulation];
     [self.simulationManager clearSimulatedLocations];
-    [self.simulationManager appendSimulatedLocation:location];
+    [self.simulationManager appendSimulatedLocation:[self nextSimulationSample]];
     [self.simulationManager flush];
     [self.simulationManager startLocationSimulation];
     LocaPostTimezoneUpdate();
+
     self.isSimulating = YES;
+    if (self.timedRefresh) {
+        self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:self.refreshInterval
+                                                             target:self
+                                                           selector:@selector(refreshSimulationTick:)
+                                                           userInfo:nil
+                                                            repeats:YES];
+    }
     [self.simulateButton setTitle:@"模拟结束" forState:UIControlStateNormal];
     self.simulateButton.backgroundColor = UIColor.systemRedColor;
-    [self.addressLabel setText:[NSString stringWithFormat:@"系统定位模拟已启动\n%@",self.addressLabel.text ?: @""]];
+    NSString *mode = self.randomDrift ? [NSString stringWithFormat:@"随机测量误差半径 %.1f m",self.driftRadius] : @"固定坐标";
+    NSString *refresh = self.timedRefresh ? [NSString stringWithFormat:@"每 %.1f 秒更新",self.refreshInterval] : @"定时刷新关闭";
+    self.addressLabel.text = [NSString stringWithFormat:@"系统定位测试模拟已启动\n%@ · %@",mode,refresh];
+}
+
+- (void)refreshSimulationTick:(NSTimer *)timer {
+    if (!self.isSimulating) { [timer invalidate]; return; }
+    [self pushSimulationSample];
 }
 
 - (void)stopSimulation {
+    [self.refreshTimer invalidate];
+    self.refreshTimer = nil;
     if (self.simulationManager) {
         [self.simulationManager stopLocationSimulation];
         [self.simulationManager clearSimulatedLocations];
@@ -525,10 +653,18 @@ static void LocaPostTimezoneUpdate(void) {
     settings.coordinate=self.selectedCoordinate;
     settings.manualAltitude=self.manualAltitude;
     settings.altitude=self.selectedAltitude;
+    settings.randomDrift=self.randomDrift;
+    settings.driftRadius=self.driftRadius;
+    settings.timedRefresh=self.timedRefresh;
+    settings.refreshInterval=self.refreshInterval;
     __weak typeof(self) weakSelf=self;
-    settings.applyHandler=^(CLLocationCoordinate2D c,BOOL manual,double altitude,NSInteger theme){
+    settings.applyHandler=^(CLLocationCoordinate2D c,BOOL manual,double altitude,NSInteger theme,BOOL randomDrift,double driftRadius,BOOL timedRefresh,double refreshInterval){
         weakSelf.manualAltitude=manual;
         weakSelf.selectedAltitude=altitude;
+        weakSelf.randomDrift=randomDrift;
+        weakSelf.driftRadius=driftRadius;
+        weakSelf.timedRefresh=timedRefresh;
+        weakSelf.refreshInterval=refreshInterval;
         [weakSelf updateSelection:c address:@"设置的模拟坐标" moveMap:YES];
         [weakSelf applyTheme:theme];
         if (weakSelf.isSimulating) {
