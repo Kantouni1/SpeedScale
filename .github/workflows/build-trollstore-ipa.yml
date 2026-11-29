@@ -16,6 +16,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install ldid
         run: brew install ldid
+      - name: Prepare 牛炸了 app icon assets
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import io
+          import zipfile
+          from pathlib import Path
+          encoded = Path("LocaMasterApp/AppIcon-assets.b64").read_bytes()
+          archive = base64.b64decode(encoded)
+          with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+              zf.extractall("LocaMasterApp")
+          icon_set = Path("LocaMasterApp/Assets.xcassets/AppIcon.appiconset")
+          assert (icon_set / "Contents.json").is_file()
+          assert (icon_set / "icon-60@2x.png").is_file()
+          PY
       - name: Build and package system location simulator
         run: |
           set -euo pipefail
