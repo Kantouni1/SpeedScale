@@ -923,8 +923,16 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
     SecItemAdd((__bridge CFDictionaryRef)item, NULL);
 }
 
+static void LocaDeleteGoogleMapsAPIKey(void) {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: LocaGoogleMapsKeychainService,
+        (__bridge id)kSecAttrAccount: LocaGoogleMapsKeychainAccount
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+}
+
 @interface LocaGoogleMapsKeyViewController : UIViewController
-@property(nonatomic,copy) void (^completion)(NSString *key);
 @property(nonatomic,strong) UITextField *keyField;
 - (void)showKeyError:(NSString *)message;
 @end
@@ -980,7 +988,12 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
         return;
     }
     [self.keyField resignFirstResponder];
-    if (self.completion) self.completion(key);
+    LocaSaveGoogleMapsAPIKey(key);
+    UIAlertController *saved = [UIAlertController alertControllerWithTitle:@"密钥已保存"
+                                                                   message:@"为了让 Google Maps 在启动时正确初始化，请完全关闭「牛炸了」后重新打开。下一次启动会自动读取密钥并加载地图。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [saved addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:saved animated:YES completion:nil];
 }
 - (void)openConsole {
     NSURL *url = [NSURL URLWithString:@"https://console.cloud.google.com/google/maps-apis/credentials"];
@@ -1003,9 +1016,25 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     [self.window makeKeyAndVisible];
     NSString *savedKey = LocaReadGoogleMapsAPIKey();
-    if (savedKey.length > 0 && [GMSServices provideAPIKey:savedKey]) {
+    if (savedKey.length == 0) {
+        [self showGoogleMapsKeySetup];
+        return YES;
+    }
+
+    // Google requires the key exactly once, before the first Maps SDK object
+    // is created. Provision it during application launch, not from the form.
+    BOOL keyAccepted = NO;
+    @try {
+        keyAccepted = [GMSServices provideAPIKey:savedKey];
+    } @catch (NSException *exception) {
+        NSLog(@"[NiuZhale] Google Maps key initialization exception: %@", exception);
+        keyAccepted = NO;
+    }
+
+    if (keyAccepted) {
         [self showMainApplication];
     } else {
+        LocaDeleteGoogleMapsAPIKey();
         [self showGoogleMapsKeySetup];
     }
     return YES;
@@ -1019,15 +1048,6 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
 
 - (void)showGoogleMapsKeySetup {
     LocaGoogleMapsKeyViewController *setup = [LocaGoogleMapsKeyViewController new];
-    __weak typeof(self) weakSelf = self;
-    setup.completion = ^(NSString *key) {
-        if (![GMSServices provideAPIKey:key]) {
-            [setup showKeyError:@"Google Maps SDK 未能接受此 API Key。请检查密钥格式。"];
-            return;
-        }
-        LocaSaveGoogleMapsAPIKey(key);
-        [weakSelf showMainApplication];
-    };
     self.window.rootViewController = setup;
 }
 @end
