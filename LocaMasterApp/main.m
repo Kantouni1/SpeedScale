@@ -3,6 +3,35 @@
 #import <CoreLocation/CoreLocation.h>
 #include <math.h>
 
+@interface LocaChinaTileOverlay : MKTileOverlay
+@end
+
+@implementation LocaChinaTileOverlay
+- (void)loadTileAtPath:(MKTileOverlayPath)path result:(void (^)(NSData * _Nullable data, NSError * _Nullable error))result {
+    NSURL *url = [self URLForTilePath:path];
+    if (!url) {
+        NSError *error = [NSError errorWithDomain:@"NiuZhaleMapTiles" code:-1 userInfo:@{NSLocalizedDescriptionKey:@"无效的地图瓦片地址"}];
+        result(nil, error);
+        return;
+    }
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                           cachePolicy:NSURLRequestUseProtocolCachePolicy
+                                                       timeoutInterval:25.0];
+    [request setValue:@"NiuZhale/0.7.1 (+https://github.com/Kantouni1/SpeedScale)" forHTTPHeaderField:@"User-Agent"];
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (!error && [response isKindOfClass:NSHTTPURLResponse.class]) {
+            NSInteger status = ((NSHTTPURLResponse *)response).statusCode;
+            if (status < 200 || status >= 300) {
+                error = [NSError errorWithDomain:@"NiuZhaleMapTiles"
+                                             code:status
+                                         userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"地图瓦片服务器返回 HTTP %ld",(long)status]}];
+            }
+        }
+        result(data, error);
+    }] resume];
+}
+@end
+
 @interface CLSimulationManager : NSObject
 - (void)stopLocationSimulation;
 - (void)clearSimulatedLocations;
@@ -385,8 +414,8 @@ static void LocaPostTimezoneUpdate(void) {
     self.mapView.mapType = MKMapTypeStandard;
     // Add a Chinese-labelled OpenStreetMap raster layer so the map does not
     // depend solely on the regional Apple Maps tile service.
-    self.chinaTileOverlay = [[MKTileOverlay alloc] initWithURLTemplate:@"https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
-    self.chinaTileOverlay.canReplaceMapContent = YES;
+    self.chinaTileOverlay = [[LocaChinaTileOverlay alloc] initWithURLTemplate:@"https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
+    self.chinaTileOverlay.canReplaceMapContent = NO;
     self.chinaTileOverlay.minimumZ = 2;
     self.chinaTileOverlay.maximumZ = 19;
     [self.mapView addOverlay:self.chinaTileOverlay level:MKOverlayLevelAboveLabels];
@@ -482,7 +511,7 @@ static void LocaPostTimezoneUpdate(void) {
 
     self.mapAttributionLabel = [[UILabel alloc] init];
     self.mapAttributionLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.mapAttributionLabel.text = @"地图数据 © OpenStreetMap 贡献者";
+    self.mapAttributionLabel.text = @"© OpenStreetMap contributors";
     self.mapAttributionLabel.font = [UIFont systemFontOfSize:10];
     self.mapAttributionLabel.textColor = UIColor.secondaryLabelColor;
     self.mapAttributionLabel.backgroundColor = [UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.82];
