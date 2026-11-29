@@ -4,6 +4,9 @@
   classes = {};
   objectVersion = 56;
   objects = {
+    B10000000000000000000001 = {isa = PBXBuildFile; productRef = B10000000000000000000002; };
+    B10000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = B10000000000000000000003; productName = GoogleMaps; };
+    B10000000000000000000003 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/googlemaps/ios-maps-sdk"; requirement = {kind = exactVersion; version = 9.4.0; }; };
     A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
     A10000000000000000000016 = {isa = PBXBuildFile; fileRef = A10000000000000000000015; };
     A10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
@@ -13,10 +16,10 @@
     A10000000000000000000005 = {isa = PBXGroup; children = (A10000000000000000000006, A10000000000000000000007,); sourceTree = "<group>"; };
     A10000000000000000000006 = {isa = PBXGroup; path = LocaMasterApp; sourceTree = "<group>"; children = (A10000000000000000000002, A10000000000000000000003, A10000000000000000000015,); };
     A10000000000000000000007 = {isa = PBXGroup; children = (A10000000000000000000004,); name = Products; sourceTree = "<group>"; };
-    A10000000000000000000008 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = A10000000000000000000020; compatibilityVersion = "Xcode 14.0"; developmentRegion = zh_CN; hasScannedForEncodings = 0; knownRegions = (en, zh_CN, Base,); mainGroup = A10000000000000000000005; productRefGroup = A10000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000009,); };
-    A10000000000000000000009 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000021; buildPhases = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014,); buildRules = (); dependencies = (); name = LocaMaster; productName = LocaMaster; productReference = A10000000000000000000004; productType = "com.apple.product-type.application"; };
+    A10000000000000000000008 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = A10000000000000000000020; compatibilityVersion = "Xcode 14.0"; developmentRegion = zh_CN; hasScannedForEncodings = 0; knownRegions = (en, zh_CN, Base,); mainGroup = A10000000000000000000005; productRefGroup = A10000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000009,); packageReferences = (B10000000000000000000003,); };
+    A10000000000000000000009 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000021; buildPhases = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014,); buildRules = (); dependencies = (); packageProductDependencies = (B10000000000000000000002,); name = LocaMaster; productName = LocaMaster; productReference = A10000000000000000000004; productType = "com.apple.product-type.application"; };
     A10000000000000000000012 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
-    A10000000000000000000013 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    A10000000000000000000013 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
     A10000000000000000000014 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000016,); runOnlyForDeploymentPostprocessing = 0; };
     A10000000000000000000020 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000030, A10000000000000000000031,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
     A10000000000000000000021 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000032, A10000000000000000000033,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
