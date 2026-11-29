@@ -34,8 +34,12 @@ static void LocaPostTimezoneUpdate(void) {
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     self.items = [[[NSUserDefaults standardUserDefaults] arrayForKey:LocaFavoritesKey] mutableCopy] ?: [NSMutableArray array];
     self.navigationItem.rightBarButtonItem = self.editButtonItem;
+    if (self.navigationController.viewControllers.firstObject == self) {
+        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(closeList)];
+    }
     [self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:@"Saved"];
 }
+- (void)closeList { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return self.items.count; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"Saved"];
@@ -48,7 +52,8 @@ static void LocaPostTimezoneUpdate(void) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     if (self.selectionHandler) self.selectionHandler(self.items[indexPath.row]);
-    [self.navigationController popViewControllerAnimated:YES];
+    if (self.navigationController.viewControllers.firstObject == self) [self dismissViewControllerAnimated:YES completion:nil];
+    else [self.navigationController popViewControllerAnimated:YES];
 }
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath { return YES; }
 - (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -511,7 +516,8 @@ static void LocaPostTimezoneUpdate(void) {
         CLLocationCoordinate2D c=CLLocationCoordinate2DMake([item[@"lat"] doubleValue],[item[@"lon"] doubleValue]);
         [weakSelf updateSelection:c address:item[@"name"] moveMap:YES];
     };
-    [self.navigationController pushViewController:saved animated:YES];
+    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:saved];
+    [self presentViewController:nav animated:YES completion:nil];
 }
 
 - (void)openSettings {
