@@ -50,12 +50,12 @@ jobs:
           grep -q 'com.apple.private.security.no-sandbox' /tmp/locamaster-entitlements.plist
           mkdir -p Payload
           cp -R "$APP" Payload/
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload NiuZhale-0.7.0.tipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload NiuZhale-0.7.1.tipa
           unzip -t LocaMaster-SystemSim-0.6.0.tipa
           unzip -l LocaMaster-SystemSim-0.6.0.tipa
       - uses: actions/upload-artifact@v4
         with:
-          name: NiuZhale-0.7.0-TIPA
+          name: NiuZhale-0.7.1-TIPA
           path: LocaMaster-SystemSim-0.6.0.tipa
           if-no-files-found: error
           retention-days: 14
