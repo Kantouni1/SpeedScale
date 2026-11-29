@@ -1,4 +1,4 @@
-name: Build LocaMaster TrollStore IPA
+name: Build LocaMaster TrollStore TIPA
 on:
   workflow_dispatch:
   push:
@@ -24,11 +24,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -Fx '15.0'
           mkdir -p Payload
           cp -R "$APP" Payload/
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LocaMaster-TrollStore-0.2.0.ipa
-          unzip -l LocaMaster-TrollStore-0.2.0.ipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LocaMaster-TrollStore-0.2.0.tipa
+          unzip -t LocaMaster-TrollStore-0.2.0.tipa
+          unzip -l LocaMaster-TrollStore-0.2.0.tipa
       - uses: actions/upload-artifact@v4
         with:
-          name: LocaMaster-TrollStore-IPA
-          path: LocaMaster-TrollStore-0.2.0.ipa
+          name: LocaMaster-TrollStore-TIPA
+          path: LocaMaster-TrollStore-0.2.0.tipa
           if-no-files-found: error
           retention-days: 14
