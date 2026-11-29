@@ -68,6 +68,8 @@ static void LocaPostTimezoneUpdate(void) {
 @property(nonatomic) NSInteger theme;
 @property(nonatomic,strong) UILabel *coordinateValue;
 @property(nonatomic,strong) UILabel *altitudeValue;
+@property(nonatomic,strong) UILabel *coordinateValueLabel;
+@property(nonatomic,strong) UILabel *altitudeValueLabel;
 @end
 
 @implementation LocaSettingsViewController
@@ -153,6 +155,8 @@ static void LocaPostTimezoneUpdate(void) {
     right.font = [UIFont systemFontOfSize:15];
     right.textColor = UIColor.secondaryLabelColor;
     right.textAlignment = NSTextAlignmentRight;
+    if ([title isEqualToString:@"经纬度自定义"]) self.coordinateValueLabel = right;
+    if ([title isEqualToString:@"海拔"]) self.altitudeValueLabel = right;
     UIStackView *horizontal = [[UIStackView alloc] initWithArrangedSubviews:@[left,right]];
     horizontal.axis = UILayoutConstraintAxisHorizontal;
     horizontal.spacing = 10;
@@ -229,10 +233,9 @@ static void LocaPostTimezoneUpdate(void) {
 - (void)altitudeToggle:(UISwitch *)sender { self.manualAltitude=sender.on; [self refreshRows]; }
 - (void)themeChanged:(UISegmentedControl *)sender { self.theme=sender.selectedSegmentIndex; }
 - (void)refreshRows {
-    [self viewWillLayoutSubviews];
+    self.coordinateValueLabel.text = [self coordinateText];
+    self.altitudeValueLabel.text = [self altitudeText];
     [self.view setNeedsLayout];
-    [self.view setNeedsDisplay];
-    [self.navigationController.view setNeedsLayout];
 }
 - (void)saveSettings {
     if (self.applyHandler) self.applyHandler(self.coordinate,self.manualAltitude,self.altitude,self.theme);
