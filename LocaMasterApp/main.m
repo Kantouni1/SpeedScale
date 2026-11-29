@@ -4,6 +4,7 @@
 #include <math.h>
 #import <GoogleMaps/GoogleMaps.h>
 #import <Security/Security.h>
+#import <TargetConditionals.h>
 
 @interface CLSimulationManager : NSObject
 - (void)stopLocationSimulation;
@@ -389,6 +390,7 @@ static void LocaPostTimezoneUpdate(void) {
     self.mapView.translatesAutoresizingMaskIntoConstraints = NO;
     self.mapView.delegate = self;
     self.mapView.mapType = kGMSTypeNormal;
+    NSLog(@"[NiuZhale] Google Maps GMSMapView created successfully.");
     self.mapView.settings.compassButton = YES;
     self.mapView.settings.scrollGestures = YES;
     self.mapView.settings.zoomGestures = YES;
@@ -1016,6 +1018,13 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     [self.window makeKeyAndVisible];
     NSString *savedKey = LocaReadGoogleMapsAPIKey();
+#if TARGET_OS_SIMULATOR
+    // CI-only launch path to exercise Maps SDK initialization and GMSMapView
+    // construction without embedding a real customer API key in the app.
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--niuzhale-google-maps-smoke-test"]) {
+        savedKey = @"AIzaSyAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    }
+#endif
     if (savedKey.length == 0) {
         [self showGoogleMapsKeySetup];
         return YES;
