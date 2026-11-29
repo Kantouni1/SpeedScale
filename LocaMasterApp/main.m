@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#include <math.h>
 
 @interface LocaMasterViewController : UIViewController
 @property(nonatomic,strong) UITextField *latitudeField;
