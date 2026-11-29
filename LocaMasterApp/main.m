@@ -2,35 +2,8 @@
 #import <MapKit/MapKit.h>
 #import <CoreLocation/CoreLocation.h>
 #include <math.h>
-
-@interface LocaChinaTileOverlay : MKTileOverlay
-@end
-
-@implementation LocaChinaTileOverlay
-- (void)loadTileAtPath:(MKTileOverlayPath)path result:(void (^)(NSData * _Nullable data, NSError * _Nullable error))result {
-    NSURL *url = [self URLForTilePath:path];
-    if (!url) {
-        NSError *error = [NSError errorWithDomain:@"NiuZhaleMapTiles" code:-1 userInfo:@{NSLocalizedDescriptionKey:@"无效的地图瓦片地址"}];
-        result(nil, error);
-        return;
-    }
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
-                                                           cachePolicy:NSURLRequestUseProtocolCachePolicy
-                                                       timeoutInterval:25.0];
-    [request setValue:@"NiuZhale/0.7.1 (+https://github.com/Kantouni1/SpeedScale)" forHTTPHeaderField:@"User-Agent"];
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (!error && [response isKindOfClass:NSHTTPURLResponse.class]) {
-            NSInteger status = ((NSHTTPURLResponse *)response).statusCode;
-            if (status < 200 || status >= 300) {
-                error = [NSError errorWithDomain:@"NiuZhaleMapTiles"
-                                             code:status
-                                         userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"地图瓦片服务器返回 HTTP %ld",(long)status]}];
-            }
-        }
-        result(data, error);
-    }] resume];
-}
-@end
+#import <GoogleMaps/GoogleMaps.h>
+#import <Security/Security.h>
 
 @interface CLSimulationManager : NSObject
 - (void)stopLocationSimulation;
@@ -356,17 +329,16 @@ static void LocaPostTimezoneUpdate(void) {
 }
 @end
 
-@interface LocaMasterViewController : UIViewController <MKMapViewDelegate, UISearchBarDelegate, CLLocationManagerDelegate, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate>
-@property(nonatomic,strong) MKMapView *mapView;
-@property(nonatomic,strong) MKTileOverlay *chinaTileOverlay;
-@property(nonatomic,strong) UILabel *mapAttributionLabel;
+@interface LocaMasterViewController : UIViewController <GMSMapViewDelegate, UISearchBarDelegate, CLLocationManagerDelegate, UITableViewDataSource, UITableViewDelegate>
+@property(nonatomic,strong) GMSMapView *mapView;
+@property(nonatomic) BOOL suppressNextIdleSelection;
 @property(nonatomic,strong) UISearchBar *searchBar;
 @property(nonatomic,strong) UILabel *coordinateLabel;
 @property(nonatomic,strong) UILabel *addressLabel;
 @property(nonatomic,strong) UIButton *simulateButton;
 @property(nonatomic,strong) CLLocationManager *locationManager;
 @property(nonatomic,strong) id simulationManager;
-@property(nonatomic,strong) MKPointAnnotation *selectedAnnotation;
+@property(nonatomic,strong) GMSMarker *selectedAnnotation;
 @property(nonatomic,strong) UITableView *searchResultsTable;
 @property(nonatomic,strong) NSArray<MKMapItem *> *searchResults;
 @property(nonatomic,strong) MKLocalSearch *activeSearch;
@@ -408,27 +380,25 @@ static void LocaPostTimezoneUpdate(void) {
 }
 
 - (void)buildMapUI {
-    self.mapView = [[MKMapView alloc] initWithFrame:CGRectZero];
+    GMSMapViewOptions *mapOptions = [[GMSMapViewOptions alloc] init];
+    mapOptions.camera = [GMSCameraPosition cameraWithLatitude:self.selectedCoordinate.latitude
+                                                    longitude:self.selectedCoordinate.longitude
+                                                         zoom:15.0];
+    mapOptions.frame = CGRectZero;
+    self.mapView = [[GMSMapView alloc] initWithOptions:mapOptions];
     self.mapView.translatesAutoresizingMaskIntoConstraints = NO;
     self.mapView.delegate = self;
-    self.mapView.mapType = MKMapTypeStandard;
-    // Add a Chinese-labelled OpenStreetMap raster layer so the map does not
-    // depend solely on the regional Apple Maps tile service.
-    self.chinaTileOverlay = [[LocaChinaTileOverlay alloc] initWithURLTemplate:@"https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
-    self.chinaTileOverlay.canReplaceMapContent = NO;
-    self.chinaTileOverlay.minimumZ = 2;
-    self.chinaTileOverlay.maximumZ = 19;
-    [self.mapView addOverlay:self.chinaTileOverlay level:MKOverlayLevelAboveLabels];
-    self.mapView.scrollEnabled = YES;
-    self.mapView.zoomEnabled = YES;
-    self.mapView.rotateEnabled = YES;
-    self.mapView.pitchEnabled = YES;
-    self.mapView.showsCompass = YES;
-    self.mapView.showsScale = YES;
-    self.mapView.showsBuildings = YES;
-    self.mapView.showsPointsOfInterest = YES;
-    self.mapView.backgroundColor = [UIColor colorWithRed:0.91 green:0.93 blue:0.91 alpha:1.0];
+    self.mapView.mapType = kGMSTypeNormal;
+    self.mapView.settings.compassButton = YES;
+    self.mapView.settings.scrollGestures = YES;
+    self.mapView.settings.zoomGestures = YES;
+    self.mapView.settings.rotateGestures = YES;
+    self.mapView.settings.tiltGestures = YES;
+    self.mapView.myLocationEnabled = NO;
     [self.view addSubview:self.mapView];
+    self.selectedAnnotation = [[GMSMarker alloc] init];
+    self.selectedAnnotation.appearAnimation = kGMSMarkerAnimationPop;
+    self.selectedAnnotation.map = self.mapView;
 
     // A fixed centre reticle makes the selected coordinate follow the map as it is panned.
     self.centerReticle = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"scope"]];
@@ -441,11 +411,6 @@ static void LocaPostTimezoneUpdate(void) {
     self.centerReticle.layer.shadowOpacity = 0.9;
     self.centerReticle.layer.shadowOffset = CGSizeZero;
     [self.view addSubview:self.centerReticle];
-
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(mapTapped:)];
-    tap.cancelsTouchesInView = NO;
-    tap.delegate = self;
-    [self.mapView addGestureRecognizer:tap];
 
     self.searchBar = [[UISearchBar alloc] init];
     self.searchBar.translatesAutoresizingMaskIntoConstraints = NO;
@@ -509,16 +474,6 @@ static void LocaPostTimezoneUpdate(void) {
     self.mapHintLabel.clipsToBounds = YES;
     [self.view addSubview:self.mapHintLabel];
 
-    self.mapAttributionLabel = [[UILabel alloc] init];
-    self.mapAttributionLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.mapAttributionLabel.text = @"© OpenStreetMap contributors";
-    self.mapAttributionLabel.font = [UIFont systemFontOfSize:10];
-    self.mapAttributionLabel.textColor = UIColor.secondaryLabelColor;
-    self.mapAttributionLabel.backgroundColor = [UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.82];
-    self.mapAttributionLabel.layer.cornerRadius = 5;
-    self.mapAttributionLabel.clipsToBounds = YES;
-    [self.view addSubview:self.mapAttributionLabel];
-
     UIButton *favorite = [self roundButton:@"heart" action:@selector(addFavorite)];
     UIButton *saved = [self roundButton:@"folder" action:@selector(openSaved)];
     UIButton *locate = [self roundButton:@"location.fill" action:@selector(locateMe)];
@@ -577,9 +532,6 @@ static void LocaPostTimezoneUpdate(void) {
         [self.mapHintLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:safe.leadingAnchor constant:18],
         [self.mapHintLabel.trailingAnchor constraintLessThanOrEqualToAnchor:safe.trailingAnchor constant:-18],
 
-        [self.mapAttributionLabel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:10],
-        [self.mapAttributionLabel.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-82],
-
         [favorite.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
         [favorite.topAnchor constraintEqualToAnchor:self.infoCard.bottomAnchor constant:22],
         [saved.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
@@ -610,17 +562,6 @@ static void LocaPostTimezoneUpdate(void) {
     return button;
 }
 
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
-    return YES;
-}
-
-- (void)mapTapped:(UITapGestureRecognizer *)gesture {
-    if (gesture.state != UIGestureRecognizerStateEnded) return;
-    CGPoint point = [gesture locationInView:self.mapView];
-    CLLocationCoordinate2D coordinate = [self.mapView convertPoint:point toCoordinateFromView:self.mapView];
-    [self updateSelection:coordinate address:@"地图点击选点" moveMap:YES];
-}
-
 - (void)updateSelection:(CLLocationCoordinate2D)coordinate address:(NSString *)address moveMap:(BOOL)moveMap {
     if (!CLLocationCoordinate2DIsValid(coordinate)) return;
     self.selectedCoordinate = coordinate;
@@ -629,47 +570,37 @@ static void LocaPostTimezoneUpdate(void) {
     self.coordinateLabel.text = [NSString stringWithFormat:@"%.6f, %.6f",coordinate.latitude,coordinate.longitude];
     NSString *alt = self.manualAltitude ? [NSString stringWithFormat:@"海拔 %.1f m",self.selectedAltitude] : @"海拔未设置（默认）";
     self.addressLabel.text = [NSString stringWithFormat:@"%@\n%@",alt,self.selectedAddress];
-    if (self.selectedAnnotation) {
-        [self.mapView removeAnnotation:self.selectedAnnotation];
-        self.selectedAnnotation = nil;
-    }
+    self.selectedAnnotation.position = coordinate;
+    self.selectedAnnotation.title = address ?: @"已选位置";
+    self.selectedAnnotation.map = self.mapView;
     if (moveMap) {
-        CLLocation *current = [[CLLocation alloc] initWithLatitude:self.mapView.region.center.latitude longitude:self.mapView.region.center.longitude];
+        CLLocation *current = [[CLLocation alloc] initWithLatitude:self.mapView.camera.target.latitude longitude:self.mapView.camera.target.longitude];
         CLLocation *target = [[CLLocation alloc] initWithLatitude:coordinate.latitude longitude:coordinate.longitude];
         if ([current distanceFromLocation:target] > 2.0) {
-            MKCoordinateRegion region = MKCoordinateRegionMakeWithDistance(coordinate,1200,1200);
-            [self.mapView setRegion:region animated:YES];
+            self.suppressNextIdleSelection = YES;
+            [self.mapView animateToLocation:coordinate];
         }
     }
 }
 
-- (void)mapView:(MKMapView *)mapView regionDidChangeAnimated:(BOOL)animated {
-    CLLocationCoordinate2D center = mapView.region.center;
-    if (!CLLocationCoordinate2DIsValid(center)) return;
-    CLLocation *oldCenter = [[CLLocation alloc] initWithLatitude:self.selectedCoordinate.latitude longitude:self.selectedCoordinate.longitude];
-    CLLocation *newCenter = [[CLLocation alloc] initWithLatitude:center.latitude longitude:center.longitude];
-    // Programmatic centring on a searched place already set selectedCoordinate; user panning changes it.
-    if (self.hasSelectedCoordinate && [oldCenter distanceFromLocation:newCenter] < 2.0) return;
-    [self updateSelection:center address:@"地图中心（拖动地图调整）" moveMap:NO];
+- (void)mapView:(GMSMapView *)mapView didTapAtCoordinate:(CLLocationCoordinate2D)coordinate {
+    [self updateSelection:coordinate address:@"地图点击选点" moveMap:NO];
 }
 
-- (MKOverlayRenderer *)mapView:(MKMapView *)mapView rendererForOverlay:(id<MKOverlay>)overlay {
-    if (overlay == self.chinaTileOverlay) {
-        return [[MKTileOverlayRenderer alloc] initWithTileOverlay:self.chinaTileOverlay];
+- (void)mapView:(GMSMapView *)mapView idleAtCameraPosition:(GMSCameraPosition *)position {
+    if (self.suppressNextIdleSelection) {
+        self.suppressNextIdleSelection = NO;
+        return;
     }
-    return [[MKOverlayRenderer alloc] initWithOverlay:overlay];
+    [self updateSelection:position.target address:@"地图中心（拖动地图调整）" moveMap:NO];
 }
 
-- (void)mapViewWillStartLoadingMap:(MKMapView *)mapView {
-    self.mapHintLabel.text = @"中国地图加载中…";
+- (void)mapViewDidStartTileRendering:(GMSMapView *)mapView {
+    self.mapHintLabel.text = @"Google 地图加载中…";
 }
 
-- (void)mapViewDidFinishLoadingMap:(MKMapView *)mapView {
+- (void)mapViewSnapshotReady:(GMSMapView *)mapView {
     self.mapHintLabel.text = @"拖动地图，将中心准星对准目标位置";
-}
-
-- (void)mapView:(MKMapView *)mapView didFailLoadingMapWithError:(NSError *)error {
-    self.mapHintLabel.text = @"地图加载失败，请检查网络后重试";
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -745,7 +676,11 @@ static void LocaPostTimezoneUpdate(void) {
 
     MKLocalSearchRequest *request = [MKLocalSearchRequest new];
     request.naturalLanguageQuery = query;
-    request.region = self.mapView.region;
+    CLLocationCoordinate2D searchCenter = self.mapView.camera.target;
+    double zoom = self.mapView.camera.zoom;
+    CLLocationDistance searchRadius = 25000.0 * pow(2.0, 15.0 - zoom);
+    searchRadius = MIN(1500000.0, MAX(1000.0, searchRadius));
+    request.region = MKCoordinateRegionMakeWithDistance(searchCenter, searchRadius, searchRadius);
     request.resultTypes = MKLocalSearchResultTypeAddress | MKLocalSearchResultTypePointOfInterest;
     MKLocalSearch *search = [[MKLocalSearch alloc] initWithRequest:request];
     self.activeSearch = search;
@@ -932,7 +867,7 @@ static void LocaPostTimezoneUpdate(void) {
 }
 
 - (void)locateMe {
-    self.mapView.showsUserLocation=YES;
+    self.mapView.myLocationEnabled=YES;
     CLAuthorizationStatus status;
     if (@available(iOS 14.0,*)) status=self.locationManager.authorizationStatus;
     else status=[CLLocationManager authorizationStatus];
@@ -943,7 +878,7 @@ static void LocaPostTimezoneUpdate(void) {
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations {
     CLLocation *location=locations.lastObject;
     if (location) {
-        [self.mapView setRegion:MKCoordinateRegionMakeWithDistance(location.coordinate,900,900) animated:YES];
+        [self.mapView animateToLocation:location.coordinate];
     }
 }
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
@@ -956,17 +891,141 @@ static void LocaPostTimezoneUpdate(void) {
 }
 @end
 
+static NSString * const LocaGoogleMapsKeychainService = @"com.kantouni1.locamaster.googlemaps";
+static NSString * const LocaGoogleMapsKeychainAccount = @"MapsSDK-iOS-API-Key";
+
+static NSString *LocaReadGoogleMapsAPIKey(void) {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: LocaGoogleMapsKeychainService,
+        (__bridge id)kSecAttrAccount: LocaGoogleMapsKeychainAccount,
+        (__bridge id)kSecReturnData: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne
+    };
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (status != errSecSuccess || !result) return nil;
+    NSData *data = CFBridgingRelease(result);
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+}
+
+static void LocaSaveGoogleMapsAPIKey(NSString *key) {
+    NSData *data = [key dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: LocaGoogleMapsKeychainService,
+        (__bridge id)kSecAttrAccount: LocaGoogleMapsKeychainAccount
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSMutableDictionary *item = [query mutableCopy];
+    item[(__bridge id)kSecValueData] = data;
+    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+}
+
+@interface LocaGoogleMapsKeyViewController : UIViewController
+@property(nonatomic,copy) void (^completion)(NSString *key);
+@property(nonatomic,strong) UITextField *keyField;
+@end
+
+@implementation LocaGoogleMapsKeyViewController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    UILabel *title = [UILabel new];
+    title.text = @"配置 Google 地图";
+    title.font = [UIFont systemFontOfSize:26 weight:UIFontWeightBold];
+    title.textAlignment = NSTextAlignmentCenter;
+    UILabel *detail = [UILabel new];
+    detail.numberOfLines = 0;
+    detail.textAlignment = NSTextAlignmentCenter;
+    detail.font = [UIFont systemFontOfSize:14];
+    detail.textColor = UIColor.secondaryLabelColor;
+    detail.text = @"首次使用需要输入你在 Google Cloud 创建的 Maps SDK for iOS API Key。密钥只保存在本机钥匙串中。";
+    self.keyField = [UITextField new];
+    self.keyField.placeholder = @"粘贴 Google Maps API Key";
+    self.keyField.borderStyle = UITextBorderStyleRoundedRect;
+    self.keyField.autocorrectionType = UITextAutocorrectionTypeNo;
+    self.keyField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.keyField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    self.keyField.secureTextEntry = YES;
+    self.keyField.returnKeyType = UIReturnKeyDone;
+    UIButton *submit = [UIButton buttonWithType:UIButtonTypeSystem];
+    [submit setTitle:@"验证并打开地图" forState:UIControlStateNormal];
+    submit.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    submit.backgroundColor = UIColor.systemBlueColor;
+    [submit setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    submit.layer.cornerRadius = 12;
+    [submit.heightAnchor constraintEqualToConstant:50].active = YES;
+    [submit addTarget:self action:@selector(submitKey) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *console = [UIButton buttonWithType:UIButtonTypeSystem];
+    [console setTitle:@"打开 Google Cloud 凭据页面" forState:UIControlStateNormal];
+    [console addTarget:self action:@selector(openConsole) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, self.keyField, submit, console]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 18;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:24],
+        [stack.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-24],
+        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor]
+    ]];
+}
+- (void)submitKey {
+    NSString *key = [self.keyField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (key.length < 20) {
+        [self showKeyError:@"API Key 看起来不完整，请粘贴完整密钥。"];
+        return;
+    }
+    [self.keyField resignFirstResponder];
+    if (self.completion) self.completion(key);
+}
+- (void)openConsole {
+    NSURL *url = [NSURL URLWithString:@"https://console.cloud.google.com/google/maps-apis/credentials"];
+    [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+}
+- (void)showKeyError:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Google Maps 配置" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+@end
+
 @interface LocaMasterAppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @end
 @implementation LocaMasterAppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    [self.window makeKeyAndVisible];
+    NSString *savedKey = LocaReadGoogleMapsAPIKey();
+    if (savedKey.length > 0 && [GMSServices provideAPIKey:savedKey]) {
+        [self showMainApplication];
+    } else {
+        [self showGoogleMapsKeySetup];
+    }
+    return YES;
+}
+
+- (void)showMainApplication {
     UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:[LocaMasterViewController new]];
     navigation.navigationBarHidden=YES;
     self.window.rootViewController=navigation;
-    [self.window makeKeyAndVisible];
-    return YES;
+}
+
+- (void)showGoogleMapsKeySetup {
+    LocaGoogleMapsKeyViewController *setup = [LocaGoogleMapsKeyViewController new];
+    __weak typeof(self) weakSelf = self;
+    setup.completion = ^(NSString *key) {
+        if (![GMSServices provideAPIKey:key]) {
+            [setup showKeyError:@"Google Maps SDK 未能接受此 API Key。请检查密钥格式。"];
+            return;
+        }
+        LocaSaveGoogleMapsAPIKey(key);
+        [weakSelf showMainApplication];
+    };
+    self.window.rootViewController = setup;
 }
 @end
 
