@@ -896,7 +896,15 @@ static void LocaPostTimezoneUpdate(void) {
 static NSString * const LocaGoogleMapsKeychainService = @"com.kantouni1.locamaster.googlemaps";
 static NSString * const LocaGoogleMapsKeychainAccount = @"MapsSDK-iOS-API-Key";
 
+static NSString * const LocaGoogleMapsDefaultsKey = @"NiuZhaleGoogleMapsAPIKey";
+
 static NSString *LocaReadGoogleMapsAPIKey(void) {
+    // TrollStore builds do not receive Xcode's normal keychain access-group
+    // entitlement automatically. Read the app preference first so the key
+    // persists reliably in the app's existing preferences domain.
+    NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:LocaGoogleMapsDefaultsKey];
+    if (stored.length > 0) return stored;
+
     NSDictionary *query = @{
         (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
         (__bridge id)kSecAttrService: LocaGoogleMapsKeychainService,
@@ -906,12 +914,27 @@ static NSString *LocaReadGoogleMapsAPIKey(void) {
     };
     CFTypeRef result = NULL;
     OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
-    if (status != errSecSuccess || !result) return nil;
+    if (status != errSecSuccess || !result) {
+        NSLog(@"[NiuZhale] Keychain read unavailable (status %d); using app preferences.", (int)status);
+        return nil;
+    }
     NSData *data = CFBridgingRelease(result);
     return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 }
 
-static void LocaSaveGoogleMapsAPIKey(NSString *key) {
+static BOOL LocaSaveGoogleMapsAPIKey(NSString *key) {
+    if (key.length == 0) return NO;
+
+    // Store in NSUserDefaults, which this app already uses for user settings.
+    // The API key is a client-side key and should also be restricted in Google
+    // Cloud by bundle identifier and Maps SDK for iOS.
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setObject:key forKey:LocaGoogleMapsDefaultsKey];
+    BOOL synchronized = [defaults synchronize];
+    NSString *readBack = [defaults stringForKey:LocaGoogleMapsDefaultsKey];
+
+    // Best-effort keychain copy. Never report failure solely because TrollStore
+    // did not provide a keychain-access-groups entitlement.
     NSData *data = [key dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *query = @{
         (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
@@ -922,10 +945,17 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
     NSMutableDictionary *item = [query mutableCopy];
     item[(__bridge id)kSecValueData] = data;
     item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    OSStatus keychainStatus = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+
+    BOOL saved = synchronized && [readBack isEqualToString:key];
+    NSLog(@"[NiuZhale] API key preference save=%d, keychain status=%d", saved, (int)keychainStatus);
+    return saved;
 }
 
 static void LocaDeleteGoogleMapsAPIKey(void) {
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:LocaGoogleMapsDefaultsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+
     NSDictionary *query = @{
         (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
         (__bridge id)kSecAttrService: LocaGoogleMapsKeychainService,
@@ -990,9 +1020,12 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
         return;
     }
     [self.keyField resignFirstResponder];
-    LocaSaveGoogleMapsAPIKey(key);
+    if (!LocaSaveGoogleMapsAPIKey(key)) {
+        [self showKeyError:@"密钥没有成功写入本机设置，请重试。请不要直接关闭应用。"];
+        return;
+    }
     UIAlertController *saved = [UIAlertController alertControllerWithTitle:@"密钥已保存"
-                                                                   message:@"为了让 Google Maps 在启动时正确初始化，请完全关闭「牛炸了」后重新打开。下一次启动会自动读取密钥并加载地图。"
+                                                                   message:@"已写入本机应用设置。请完全关闭「牛炸了」后重新打开，程序会自动读取密钥。"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [saved addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:saved animated:YES completion:nil];
@@ -1019,13 +1052,18 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
     [self.window makeKeyAndVisible];
     NSString *savedKey = LocaReadGoogleMapsAPIKey();
 #if TARGET_OS_SIMULATOR
-    // CI-only launch path to exercise Maps SDK initialization and GMSMapView
-    // construction without embedding a real customer API key in the app.
-    if ([NSProcessInfo.processInfo.arguments containsObject:@"--niuzhale-google-maps-smoke-test"]) {
-        savedKey = @"AIzaSyAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    // CI-only two-launch persistence test. The first launch writes a dummy
+    // key and exits; the next launch must read it from NSUserDefaults.
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+    if ([arguments containsObject:@"--niuzhale-key-storage-write-test"]) {
+        NSString *testKey = @"AIzaSyAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        BOOL stored = LocaSaveGoogleMapsAPIKey(testKey);
+        NSLog(@"[NiuZhale] Key persistence write test: %d", stored);
+        exit(stored ? 0 : 42);
     }
 #endif
     if (savedKey.length == 0) {
+        NSLog(@"[NiuZhale] No saved Google Maps API key found.");
         [self showGoogleMapsKeySetup];
         return YES;
     }
