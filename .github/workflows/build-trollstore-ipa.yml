@@ -30,12 +30,12 @@ jobs:
           grep -q 'com.apple.private.security.no-sandbox' /tmp/locamaster-entitlements.plist
           mkdir -p Payload
           cp -R "$APP" Payload/
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LocaMaster-SystemSim-0.3.0.tipa
-          unzip -t LocaMaster-SystemSim-0.3.0.tipa
-          unzip -l LocaMaster-SystemSim-0.3.0.tipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LocaMaster-SystemSim-0.4.0.tipa
+          unzip -t LocaMaster-SystemSim-0.4.0.tipa
+          unzip -l LocaMaster-SystemSim-0.4.0.tipa
       - uses: actions/upload-artifact@v4
         with:
           name: LocaMaster-SystemSim-TIPA
-          path: LocaMaster-SystemSim-0.3.0.tipa
+          path: LocaMaster-SystemSim-0.4.0.tipa
           if-no-files-found: error
           retention-days: 14
