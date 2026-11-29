@@ -93,6 +93,9 @@ jobs:
           # Second launch must read the key from persisted app preferences.
           xcrun simctl launch "$UDID" com.kantouni1.locamaster --niuzhale-google-maps-smoke-test
           sleep 10
+          # A successful simctl launch alone does not prove the process survived.
+          # Require the app's UIKitApplication service to still be present.
+          xcrun simctl spawn "$UDID" launchctl list | grep -F "UIKitApplication:com.kantouni1.locamaster"
           xcrun simctl io "$UDID" screenshot /tmp/NiuZhale-0.8.3-simulator.png
           test -s /tmp/NiuZhale-0.8.3-simulator.png
       - uses: actions/upload-artifact@v4
