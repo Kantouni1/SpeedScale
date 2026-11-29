@@ -53,6 +53,36 @@ jobs:
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload NiuZhale-0.7.1.tipa
           unzip -t NiuZhale-0.7.1.tipa
           unzip -l NiuZhale-0.7.1.tipa
+      - name: Build and launch app in iOS Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -project LocaMaster.xcodeproj -scheme LocaMaster -configuration Debug -sdk iphonesimulator -derivedDataPath build-simulator CODE_SIGNING_ALLOWED=NO
+          SIM_APP="build-simulator/Build/Products/Debug-iphonesimulator/LocaMaster.app"
+          test -d "$SIM_APP"
+          UDID="$(python3 - <<'PY'
+          import json, subprocess
+          data=json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))
+          for runtime, devices in data["devices"].items():
+              for device in devices:
+                  if device.get("isAvailable") and device.get("name","").startswith("iPhone"):
+                      print(device["udid"])
+                      raise SystemExit(0)
+          raise SystemExit("No available iPhone simulator")
+          PY
+          )"
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$SIM_APP"
+          xcrun simctl launch "$UDID" com.kantouni1.locamaster
+          sleep 10
+          xcrun simctl io "$UDID" screenshot /tmp/NiuZhale-0.7.1-simulator.png
+          test -s /tmp/NiuZhale-0.7.1-simulator.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NiuZhale-0.7.1-Simulator-Screenshot
+          path: /tmp/NiuZhale-0.7.1-simulator.png
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: NiuZhale-0.7.1-TIPA
