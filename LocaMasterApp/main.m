@@ -926,6 +926,7 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
 @interface LocaGoogleMapsKeyViewController : UIViewController
 @property(nonatomic,copy) void (^completion)(NSString *key);
 @property(nonatomic,strong) UITextField *keyField;
+- (void)showKeyError:(NSString *)message;
 @end
 
 @implementation LocaGoogleMapsKeyViewController
@@ -994,6 +995,8 @@ static void LocaSaveGoogleMapsAPIKey(NSString *key) {
 
 @interface LocaMasterAppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
+- (void)showMainApplication;
+- (void)showGoogleMapsKeySetup;
 @end
 @implementation LocaMasterAppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
