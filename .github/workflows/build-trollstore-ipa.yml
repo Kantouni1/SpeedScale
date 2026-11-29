@@ -43,6 +43,7 @@ jobs:
           grep -q 'GoogleMaps' LocaMaster.xcodeproj/project.pbxproj
           grep -q 'GMSMapView' LocaMasterApp/main.m
           grep -q 'provideAPIKey' LocaMasterApp/main.m
+          grep -q 'LocaDeleteGoogleMapsAPIKey' LocaMasterApp/main.m
           /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist" | grep -Fx 'LocaMaster'
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'com.kantouni1.locamaster'
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -Fx '15.0'
@@ -52,13 +53,13 @@ jobs:
           grep -q 'com.apple.private.security.no-sandbox' /tmp/locamaster-entitlements.plist
           mkdir -p Payload
           cp -R "$APP" Payload/
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload NiuZhale-0.8.0.tipa
-          unzip -t NiuZhale-0.8.0.tipa
-          unzip -l NiuZhale-0.8.0.tipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload NiuZhale-0.8.1.tipa
+          unzip -t NiuZhale-0.8.1.tipa
+          unzip -l NiuZhale-0.8.1.tipa
       - uses: actions/upload-artifact@v4
         with:
-          name: NiuZhale-0.8.0-TIPA
-          path: NiuZhale-0.8.0.tipa
+          name: NiuZhale-0.8.1-TIPA
+          path: NiuZhale-0.8.1.tipa
           if-no-files-found: error
           retention-days: 14
       - name: Build and launch app in iOS Simulator
@@ -82,13 +83,13 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$SIM_APP"
-          xcrun simctl launch "$UDID" com.kantouni1.locamaster
+          xcrun simctl launch "$UDID" com.kantouni1.locamaster --niuzhale-google-maps-smoke-test
           sleep 10
-          xcrun simctl io "$UDID" screenshot /tmp/NiuZhale-0.8.0-simulator.png
-          test -s /tmp/NiuZhale-0.8.0-simulator.png
+          xcrun simctl io "$UDID" screenshot /tmp/NiuZhale-0.8.1-simulator.png
+          test -s /tmp/NiuZhale-0.8.1-simulator.png
       - uses: actions/upload-artifact@v4
         with:
-          name: NiuZhale-0.8.0-Simulator-Screenshot
-          path: /tmp/NiuZhale-0.8.0-simulator.png
+          name: NiuZhale-0.8.1-Simulator-Screenshot
+          path: /tmp/NiuZhale-0.8.1-simulator.png
           if-no-files-found: error
           retention-days: 3
