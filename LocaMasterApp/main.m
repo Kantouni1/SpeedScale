@@ -329,6 +329,8 @@ static void LocaPostTimezoneUpdate(void) {
 
 @interface LocaMasterViewController : UIViewController <MKMapViewDelegate, UISearchBarDelegate, CLLocationManagerDelegate, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate>
 @property(nonatomic,strong) MKMapView *mapView;
+@property(nonatomic,strong) MKTileOverlay *chinaTileOverlay;
+@property(nonatomic,strong) UILabel *mapAttributionLabel;
 @property(nonatomic,strong) UISearchBar *searchBar;
 @property(nonatomic,strong) UILabel *coordinateLabel;
 @property(nonatomic,strong) UILabel *addressLabel;
@@ -381,6 +383,13 @@ static void LocaPostTimezoneUpdate(void) {
     self.mapView.translatesAutoresizingMaskIntoConstraints = NO;
     self.mapView.delegate = self;
     self.mapView.mapType = MKMapTypeStandard;
+    // Add a Chinese-labelled OpenStreetMap raster layer so the map does not
+    // depend solely on the regional Apple Maps tile service.
+    self.chinaTileOverlay = [[MKTileOverlay alloc] initWithURLTemplate:@"https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
+    self.chinaTileOverlay.canReplaceMapContent = YES;
+    self.chinaTileOverlay.minimumZ = 2;
+    self.chinaTileOverlay.maximumZ = 19;
+    [self.mapView addOverlay:self.chinaTileOverlay level:MKOverlayLevelAboveLabels];
     self.mapView.scrollEnabled = YES;
     self.mapView.zoomEnabled = YES;
     self.mapView.rotateEnabled = YES;
@@ -471,6 +480,16 @@ static void LocaPostTimezoneUpdate(void) {
     self.mapHintLabel.clipsToBounds = YES;
     [self.view addSubview:self.mapHintLabel];
 
+    self.mapAttributionLabel = [[UILabel alloc] init];
+    self.mapAttributionLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.mapAttributionLabel.text = @"地图数据 © OpenStreetMap 贡献者";
+    self.mapAttributionLabel.font = [UIFont systemFontOfSize:10];
+    self.mapAttributionLabel.textColor = UIColor.secondaryLabelColor;
+    self.mapAttributionLabel.backgroundColor = [UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.82];
+    self.mapAttributionLabel.layer.cornerRadius = 5;
+    self.mapAttributionLabel.clipsToBounds = YES;
+    [self.view addSubview:self.mapAttributionLabel];
+
     UIButton *favorite = [self roundButton:@"heart" action:@selector(addFavorite)];
     UIButton *saved = [self roundButton:@"folder" action:@selector(openSaved)];
     UIButton *locate = [self roundButton:@"location.fill" action:@selector(locateMe)];
@@ -528,6 +547,9 @@ static void LocaPostTimezoneUpdate(void) {
         [self.mapHintLabel.heightAnchor constraintEqualToConstant:30],
         [self.mapHintLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:safe.leadingAnchor constant:18],
         [self.mapHintLabel.trailingAnchor constraintLessThanOrEqualToAnchor:safe.trailingAnchor constant:-18],
+
+        [self.mapAttributionLabel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:10],
+        [self.mapAttributionLabel.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-82],
 
         [favorite.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
         [favorite.topAnchor constraintEqualToAnchor:self.infoCard.bottomAnchor constant:22],
@@ -602,8 +624,15 @@ static void LocaPostTimezoneUpdate(void) {
     [self updateSelection:center address:@"地图中心（拖动地图调整）" moveMap:NO];
 }
 
+- (MKOverlayRenderer *)mapView:(MKMapView *)mapView rendererForOverlay:(id<MKOverlay>)overlay {
+    if (overlay == self.chinaTileOverlay) {
+        return [[MKTileOverlayRenderer alloc] initWithTileOverlay:self.chinaTileOverlay];
+    }
+    return [[MKOverlayRenderer alloc] initWithOverlay:overlay];
+}
+
 - (void)mapViewWillStartLoadingMap:(MKMapView *)mapView {
-    self.mapHintLabel.text = @"地图加载中…";
+    self.mapHintLabel.text = @"中国地图加载中…";
 }
 
 - (void)mapViewDidFinishLoadingMap:(MKMapView *)mapView {
@@ -744,19 +773,39 @@ static void LocaPostTimezoneUpdate(void) {
     if (self.isSimulating) { [self stopSimulation]; return; }
     Class managerClass = NSClassFromString(@"CLSimulationManager");
     if (!managerClass) {
-        [self showMessage:@"当前系统没有提供定位模拟接口。"];
+        [self showMessage:@"当前系统没有提供 CLSimulationManager。请确认系统版本及 TrollStore 权限。"];
         return;
     }
     if (!self.simulationManager) self.simulationManager = [[managerClass alloc] init];
+    NSArray<NSString *> *requiredSelectors = @[
+        NSStringFromSelector(@selector(stopLocationSimulation)),
+        NSStringFromSelector(@selector(clearSimulatedLocations)),
+        NSStringFromSelector(@selector(appendSimulatedLocation:)),
+        NSStringFromSelector(@selector(flush)),
+        NSStringFromSelector(@selector(startLocationSimulation))
+    ];
+    for (NSString *selectorName in requiredSelectors) {
+        if (![self.simulationManager respondsToSelector:NSSelectorFromString(selectorName)]) {
+            [self showMessage:[NSString stringWithFormat:@"系统定位模拟接口缺少方法：%@", selectorName]];
+            self.simulationManager = nil;
+            return;
+        }
+    }
 
     [self.refreshTimer invalidate];
     self.refreshTimer = nil;
-    [self.simulationManager stopLocationSimulation];
-    [self.simulationManager clearSimulatedLocations];
-    [self.simulationManager appendSimulatedLocation:[self nextSimulationSample]];
-    [self.simulationManager flush];
-    [self.simulationManager startLocationSimulation];
-    LocaPostTimezoneUpdate();
+    @try {
+        [self.simulationManager stopLocationSimulation];
+        [self.simulationManager clearSimulatedLocations];
+        [self.simulationManager appendSimulatedLocation:[self nextSimulationSample]];
+        [self.simulationManager flush];
+        [self.simulationManager startLocationSimulation];
+        LocaPostTimezoneUpdate();
+    } @catch (NSException *exception) {
+        self.simulationManager = nil;
+        [self showMessage:[NSString stringWithFormat:@"系统拒绝启动定位模拟：%@", exception.reason ?: @"未知错误"]];
+        return;
+    }
 
     self.isSimulating = YES;
     if (self.timedRefresh) {
