@@ -1,4 +1,4 @@
-name: Build LocaMaster TrollStore TIPA
+name: Build LocaMaster System Location TIPA
 on:
   workflow_dispatch:
   push:
@@ -14,7 +14,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Build unsigned iOS app
+      - name: Install ldid
+        run: brew install ldid
+      - name: Build and package system location simulator
         run: |
           set -euo pipefail
           xcodebuild -project LocaMaster.xcodeproj -scheme LocaMaster -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
@@ -22,14 +24,18 @@ jobs:
           test -d "$APP"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'com.kantouni1.locamaster'
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -Fx '15.0'
+          ldid -SLocaMasterApp/LocaMaster.entitlements "$APP/LocaMaster"
+          ldid -e "$APP/LocaMaster" > /tmp/locamaster-entitlements.plist
+          grep -q 'com.apple.locationd.simulation' /tmp/locamaster-entitlements.plist
+          grep -q 'com.apple.private.security.no-sandbox' /tmp/locamaster-entitlements.plist
           mkdir -p Payload
           cp -R "$APP" Payload/
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LocaMaster-TrollStore-0.2.0.tipa
-          unzip -t LocaMaster-TrollStore-0.2.0.tipa
-          unzip -l LocaMaster-TrollStore-0.2.0.tipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LocaMaster-SystemSim-0.3.0.tipa
+          unzip -t LocaMaster-SystemSim-0.3.0.tipa
+          unzip -l LocaMaster-SystemSim-0.3.0.tipa
       - uses: actions/upload-artifact@v4
         with:
-          name: LocaMaster-TrollStore-TIPA
-          path: LocaMaster-TrollStore-0.2.0.tipa
+          name: LocaMaster-SystemSim-TIPA
+          path: LocaMaster-SystemSim-0.3.0.tipa
           if-no-files-found: error
           retention-days: 14
