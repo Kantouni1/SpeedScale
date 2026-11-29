@@ -982,7 +982,7 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
     detail.textAlignment = NSTextAlignmentCenter;
     detail.font = [UIFont systemFontOfSize:14];
     detail.textColor = UIColor.secondaryLabelColor;
-    detail.text = @"首次使用需要输入你在 Google Cloud 创建的 Maps SDK for iOS API Key。密钥只保存在本机钥匙串中。";
+    detail.text = @"首次使用需要输入 Google Cloud 的 Maps SDK for iOS API Key。密钥保存在本机应用设置中；请先限制 API Key 的应用标识和可用 API。";
     self.keyField = [UITextField new];
     self.keyField.placeholder = @"粘贴 Google Maps API Key";
     self.keyField.borderStyle = UITextBorderStyleRoundedRect;
@@ -1063,6 +1063,12 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
     }
 #endif
     if (savedKey.length == 0) {
+#if TARGET_OS_SIMULATOR
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"--niuzhale-google-maps-smoke-test"]) {
+            NSLog(@"[NiuZhale] SMOKE TEST FAILED: API key did not persist between launches.");
+            exit(43);
+        }
+#endif
         NSLog(@"[NiuZhale] No saved Google Maps API key found.");
         [self showGoogleMapsKeySetup];
         return YES;
@@ -1081,6 +1087,12 @@ static void LocaDeleteGoogleMapsAPIKey(void) {
     if (keyAccepted) {
         [self showMainApplication];
     } else {
+#if TARGET_OS_SIMULATOR
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"--niuzhale-google-maps-smoke-test"]) {
+            NSLog(@"[NiuZhale] SMOKE TEST FAILED: Google Maps rejected the startup key.");
+            exit(44);
+        }
+#endif
         LocaDeleteGoogleMapsAPIKey();
         [self showGoogleMapsKeySetup];
     }
