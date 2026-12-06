@@ -1,0 +1,54 @@
+name: Build Paodeman Android APK
+
+on:
+  push:
+    branches: [paodeman-android-build]
+    paths:
+      - "PaodemanAndroid/**"
+      - ".github/workflows/build-paodeman-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Run unit tests and build APK
+        working-directory: PaodemanAndroid
+        run: |
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paodeman-Android-0.1.2-alpha-APK
+          path: |
+            PaodemanAndroid/app/build/outputs/apk/debug/app-debug.apk
+            PaodemanAndroid/app/build/outputs/apk/debug/app-debug.apk.sha256
+            PaodemanAndroid/app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: error
+          retention-days: 14
