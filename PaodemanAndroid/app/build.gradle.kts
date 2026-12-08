@@ -19,8 +19,8 @@ android {
         applicationId = "com.paodeman.speed"
         minSdk = 26
         targetSdk = 33
-        versionCode = 4
-        versionName = "0.2.0-diag"
+        versionCode = 5
+        versionName = "0.2.1-diag"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 }

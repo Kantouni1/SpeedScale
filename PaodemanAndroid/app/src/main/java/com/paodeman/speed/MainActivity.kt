@@ -1,6 +1,8 @@
 package com.paodeman.speed
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.location.Location
@@ -9,10 +11,8 @@ import android.os.Build
 import android.widget.ScrollView
 import android.graphics.Typeface
 import android.os.Bundle
-import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -27,7 +27,9 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
     private lateinit var ratioText: TextView
     private lateinit var ratioBar: SeekBar
-    private lateinit var packages: EditText
+    private val selectedPackages = linkedSetOf<String>()
+    private lateinit var packageSummary: TextView
+    private lateinit var savedStatus: TextView
     private lateinit var enabled: CheckBox
     private lateinit var logView: TextView
 
@@ -39,7 +41,7 @@ class MainActivity : Activity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "跑得慢 · Android 0.2.0-diag"
+            text = "跑得慢 · Android 0.2.1-diag"
             textSize = 23f
         })
         root.addView(TextView(this).apply {
@@ -74,39 +76,55 @@ class MainActivity : Activity() {
         root.addView(ratioBar)
         updateRatioLabel(ratioBar.progress.coerceAtLeast(1))
 
+        selectedPackages.addAll(savedPackages())
         root.addView(TextView(this).apply {
-            text = "目标应用包名（每行一个）"
+            text = "测试应用"
+            textSize = 20f
             setPadding(0, 20, 0, 6)
         })
-        packages = EditText(this).apply {
-            minLines = 4
-            gravity = Gravity.TOP
-            hint = "com.example.app"
-            setText(prefs.getString("packages", "") ?: "")
+        packageSummary = TextView(this).apply {
+            textSize = 15f
+            setTextIsSelectable(true)
+            setPadding(0, 6, 0, 8)
         }
-        root.addView(packages, LinearLayout.LayoutParams(-1, -2))
+        root.addView(packageSummary)
+        root.addView(Button(this).apply {
+            text = "选择已安装的应用"
+            setOnClickListener { chooseApplications() }
+        })
+        root.addView(Button(this).apply {
+            text = "清除选择"
+            setOnClickListener { selectedPackages.clear(); updateSelection() }
+        })
+        savedStatus = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 8, 0, 8)
+        }
+        root.addView(savedStatus)
+        updateSelection()
 
         root.addView(Button(this).apply {
             text = "保存设置"
             setOnClickListener {
-                val packageLines = packages.text.toString()
-                    .lineSequence()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                    .joinToString("\n")
-                prefs.edit()
+                if (enabled.isChecked && selectedPackages.isEmpty()) {
+                    DiagnosticLog.add(this@MainActivity, "未保存：已启用但没有选择测试应用")
+                    refreshLog()
+                    Toast.makeText(this@MainActivity, "请先选择测试应用", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val saved = prefs.edit()
                     .putBoolean("enabled", enabled.isChecked)
                     .putFloat("ratio", ratioBar.progress.coerceAtLeast(1) / 100f)
-                    .putString("packages", packageLines)
-                    .apply()
-                DiagnosticLog.add(this@MainActivity, "设置已保存：启用=${enabled.isChecked}，比例=${ratioBar.progress.coerceAtLeast(1)}%")
+                    .putString("packages", selectedPackages.joinToString("\n"))
+                    .commit()
+                DiagnosticLog.add(this@MainActivity, "设置保存" + if (saved) "成功" else "失败")
+                DiagnosticLog.add(this@MainActivity, "启用=" + enabled.isChecked + "；比例=" + ratioBar.progress.coerceAtLeast(1) + "%；已选数量=" + selectedPackages.size)
+                if (saved) {
+                    for (pkg in selectedPackages) DiagnosticLog.add(this@MainActivity, "已保存目标：" + pkg)
+                }
+                updateSelection()
                 refreshLog()
-                Toast.makeText(
-                    this@MainActivity,
-                    "设置已保存。请在 LSPosed 中启用模块并勾选目标应用，再重启目标应用。",
-                    Toast.LENGTH_LONG
-                ).show()
+                Toast.makeText(this@MainActivity, if (saved) "设置已保存" else "保存失败", Toast.LENGTH_SHORT).show()
             }
         })
 
@@ -147,7 +165,7 @@ class MainActivity : Activity() {
             setOnClickListener { DiagnosticLog.clear(this@MainActivity); refreshLog() }
         })
         logView = TextView(this).apply {
-            textSize = 12f
+            textSize = 15f
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
             setPadding(0, 12, 0, 12)
@@ -193,8 +211,62 @@ class MainActivity : Activity() {
         } catch (t: Throwable) {
             DiagnosticLog.add(this, "本应用配置读取异常：${t.javaClass.simpleName}")
         }
+        DiagnosticLog.add(this, "已保存目标数量：" + savedPackages().size)
         DiagnosticLog.add(this, "外部模块加载：未由本地自检验证")
         refreshLog()
+    }
+
+    private fun savedPackages(): Set<String> =
+        prefs.getString("packages", "").orEmpty().lineSequence()
+            .map { it.trim() }.filter { it.isNotEmpty() && it != "com.example.app" }.toSet()
+
+    private fun updateSelection() {
+        packageSummary.text = if (selectedPackages.isEmpty()) "尚未选择测试应用" else
+            selectedPackages.joinToString("\n") { pkg ->
+                val label = try {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                } catch (_: Exception) { pkg }
+                label + "\n" + pkg
+            }
+        val persisted = savedPackages()
+        savedStatus.text = "已保存目标：" + persisted.size + " 个；" +
+            (if (prefs.getBoolean("enabled", false)) "开关已开启" else "开关已关闭") +
+            if (persisted != selectedPackages) "\n选择尚未保存" else if (persisted.isEmpty()) "\n未配置目标应用" else "\n名单已保存（不代表 LSPosed 已加载）"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun chooseApplications() {
+        try {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val choices = packageManager.queryIntentActivities(launcher, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .map { Pair(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
+                .sortedBy { it.first.lowercase(Locale.getDefault()) }
+            if (choices.isEmpty()) {
+                DiagnosticLog.add(this, "应用列表为空：未查询到可启动应用")
+                refreshLog()
+                Toast.makeText(this, "未发现可选应用", Toast.LENGTH_LONG).show()
+                return
+            }
+            val labels = choices.map { it.first + "\n" + it.second }.toTypedArray()
+            val draft = selectedPackages.toMutableSet()
+            val checked = BooleanArray(choices.size) { choices[it].second in draft }
+            AlertDialog.Builder(this)
+                .setTitle("选择自己的测试应用")
+                .setMultiChoiceItems(labels, checked) { _, i, isChecked ->
+                    if (isChecked) draft.add(choices[i].second) else draft.remove(choices[i].second)
+                }
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确定") { _, _ ->
+                    selectedPackages.clear()
+                    selectedPackages.addAll(draft)
+                    updateSelection()
+                }.show()
+        } catch (e: Exception) {
+            DiagnosticLog.add(this, "应用列表读取失败：" + e.javaClass.simpleName)
+            refreshLog()
+        }
     }
 
     private fun updateRatioLabel(value: Int) {
