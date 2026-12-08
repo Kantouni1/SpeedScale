@@ -21,7 +21,7 @@ public final class MainActivity extends Activity {
    prefs=getSharedPreferences("synthetic_only",MODE_PRIVATE);
    percent=Math.max(1,Math.min(100,prefs.getInt("percent",25)));
    LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(32,36,32,32);
-   TextView t=new TextView(this);t.setTextSize(24);t.setText("独立速度实验室 1.1");l.addView(t);
+   TextView t=new TextView(this);t.setTextSize(24);t.setText("独立速度实验室 1.2");l.addView(t);
    TextView d=new TextView(this);d.setText("仅使用手动输入的合成速度。模块检测只读取自有文本标记；不获取 GPS，不修改其他应用。");d.setTextSize(15);l.addView(d);
    status=new TextView(this);status.setTextSize(17);l.addView(status);
    enabled=new CheckBox(this);enabled.setText("启用本地合成比例计算");enabled.setChecked(prefs.getBoolean("enabled",true));l.addView(enabled);
@@ -57,7 +57,8 @@ public final class MainActivity extends Activity {
  private double calculate(double x){return enabled.isChecked()?x*percent/100.0:x;}
  private void refresh(){
    ratioLabel.setText("比例："+percent+"%");
-   status.setText("独立文本加载检测："+DiagnosticMarker.label());
+   String marker=DiagnosticMarker.label();
+   status.setText("独立文本加载检测："+marker+("独立测试模块已加载".equals(marker)?"\n模块检测通过":"\n请检查 LSPosed 模块开关、作用域 org.example.isolateddiag.probe，并强制停止后重新打开本客户端"));
    try{comparison.setText(String.format(Locale.US,"%.2f → %.2f km/h",sample(),calculate(sample())));}catch(Exception e){comparison.setText("请输入 0–1000 km/h 的合成速度");}
    config.setText("已保存：比例 "+prefs.getInt("percent",25)+"% / "+(prefs.getBoolean("enabled",true)?"开启":"关闭")+"；界面改动需保存");
  }
@@ -65,6 +66,8 @@ public final class MainActivity extends Activity {
    refresh();
    log("Android "+Build.VERSION.RELEASE+" / SDK "+Build.VERSION.SDK_INT);
    log("独立文本检测："+DiagnosticMarker.label());
+   log("检测目标包名："+getPackageName());
+   log("若未检测到，请确认 LSPosed 已启用模块且作用域包含上述包名。");
    log("本地配置：比例="+prefs.getInt("percent",25)+"%；开启="+prefs.getBoolean("enabled",true));
    try{double x=sample();log(String.format(Locale.US,"合成数据：%.2f × %.2f = %.2f km/h",x,enabled.isChecked()?percent/100.0:1.0,calculate(x)));}catch(Exception e){log("无效输入");}
    log("范围：仅本地合成数据与自有文本标记");

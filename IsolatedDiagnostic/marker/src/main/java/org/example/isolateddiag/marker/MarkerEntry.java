@@ -8,6 +8,7 @@ public final class MarkerEntry implements IXposedHookLoadPackage {
  private static final String OWN_TEST = "org.example.isolateddiag.probe";
  @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
    if (!OWN_TEST.equals(p.packageName) || !OWN_TEST.equals(p.processName)) return;
+   XposedBridge.log("IsolatedMarker: target process reached: "+p.packageName+" / "+p.processName);
    try {
      XposedHelpers.findAndHookMethod("org.example.isolateddiag.probe.DiagnosticMarker",p.classLoader,"label",new XC_MethodHook(){
        @Override protected void afterHookedMethod(MethodHookParam m) {

@@ -1,4 +1,4 @@
-name: Build isolated IPC diagnostics
+name: Build isolated speed lab 1.2
 on:
   push:
     branches: [isolated-ipc-diagnostic]
@@ -20,17 +20,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Build synthetic speed lab APK
+      - name: Build marker module and test client
         working-directory: IsolatedDiagnostic
         run: |
-          gradle --no-daemon :probe:assembleDebug
+          gradle --no-daemon :marker:assembleDebug :probe:assembleDebug
           mkdir -p output
-          cp probe/build/outputs/apk/debug/probe-debug.apk output/isolated-speed-lab-1.1.apk
+          cp marker/build/outputs/apk/debug/marker-debug.apk output/01-isolated-lsposed-marker.apk
+          cp probe/build/outputs/apk/debug/probe-debug.apk output/02-isolated-speed-lab-1.2.apk
           cd output
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: isolated-speed-lab-1.1
+          name: isolated-speed-lab-1.2-bundle
           path: IsolatedDiagnostic/output/
           if-no-files-found: error
           retention-days: 14
