@@ -1,0 +1,37 @@
+name: Build isolated IPC diagnostics
+on:
+  push:
+    branches: [isolated-ipc-diagnostic]
+    paths:
+      - 'IsolatedDiagnostic/**'
+      - '.github/workflows/isolated-ipc-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build two independent diagnostic APKs
+        working-directory: IsolatedDiagnostic
+        run: |
+          gradle --no-daemon :server:assembleDebug :client:assembleDebug
+          mkdir -p output
+          cp server/build/outputs/apk/debug/server-debug.apk output/01-diagnostic-server.apk
+          cp client/build/outputs/apk/debug/client-debug.apk output/02-diagnostic-client.apk
+          cd output
+          sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-ipc-diagnostic
+          path: IsolatedDiagnostic/output/
+          if-no-files-found: error
+          retention-days: 14
