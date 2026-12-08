@@ -41,9 +41,11 @@ class ConfigProvider : ContentProvider() {
                 false
             }
             if (!packageMatchesUid || requestedPackage !in allowedPackages) {
+                DiagnosticLog.event(ctx, "rejected", "外部配置请求被拒绝（调用身份或目标名单不匹配）")
                 Log.w("Paodeman", "Rejected config request from uid=$callingUid")
                 return Bundle()
             }
+            DiagnosticLog.event(ctx, requestedPackage, "已接收目标应用配置请求：$requestedPackage；enabled=${prefs.getBoolean("enabled", false)}")
         }
 
         return Bundle().apply {
