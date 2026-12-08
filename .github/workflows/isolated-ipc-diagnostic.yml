@@ -20,18 +20,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Build two independent diagnostic APKs
+      - name: Build independent marker and probe APKs
         working-directory: IsolatedDiagnostic
         run: |
-          gradle --no-daemon :server:assembleDebug :client:assembleDebug
+          gradle --no-daemon :marker:assembleDebug :probe:assembleDebug
           mkdir -p output
-          cp server/build/outputs/apk/debug/server-debug.apk output/01-diagnostic-server.apk
-          cp client/build/outputs/apk/debug/client-debug.apk output/02-diagnostic-client.apk
+          cp marker/build/outputs/apk/debug/marker-debug.apk output/01-isolated-marker.apk
+          cp probe/build/outputs/apk/debug/probe-debug.apk output/02-isolated-probe.apk
           cd output
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: isolated-ipc-diagnostic
+          name: isolated-marker-diagnostic
           path: IsolatedDiagnostic/output/
           if-no-files-found: error
           retention-days: 14

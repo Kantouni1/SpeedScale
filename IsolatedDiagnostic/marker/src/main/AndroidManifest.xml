@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<application android:label="独立加载检测模块" android:allowBackup="false">
+<meta-data android:name="xposedmodule" android:value="true"/>
+<meta-data android:name="xposeddescription" android:value="仅在独立加载检测客户端显示测试标记，不处理定位或其他应用"/>
+<meta-data android:name="xposedminversion" android:value="82"/>
+<meta-data android:name="xposedscope" android:resource="@array/module_scope"/>
+</application>
+</manifest>
